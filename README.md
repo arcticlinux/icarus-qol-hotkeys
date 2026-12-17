@@ -11,7 +11,7 @@ Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github
 | Shift-B | Selects max quantity and crafts | Crafting screen open, recipe selected |
 | Alt-Shift-B | Crafts the current quantity | Crafting screen open, recipe selected |
 | Shift-D | Deploys or consumes the item under the mouse | Mouse over an item |
-| Shift + your Hotbar Backpack key (Shift-G by default) | Puts the carried item in the first empty slot of a container and closes it | Carrying, and looking at it or already open |
+| Shift + Hotbar Backpack key (Shift-G by default) | Opens a container or bench and puts the hotbar backpack item in the first empty spot | Carrying, and looking at it or already open |
 | V | Opens a container or bench and clicks Add To Stacks | Looking at it, or already open |
 | Shift-V | Opens a container or bench, Adds to Stack and then sorts the container | Looking at it, or already open |
 | 1 to 0 | Opens the hotbar item if it is a bag | `number_opens_bags` |
@@ -48,7 +48,7 @@ return {
 ```
 
 A hotkey can be A to Z, F1 to F12, Insert, or Mouse3, Mouse4 or Mouse5, optionally preceded by any of Shift, Ctrl and Alt, joined by `-`
-or `+`. `Crafting` and `Interact` stand for the keys you have bound to those in the game. `""` turns a hotkey
+or `+`. `Crafting`, `Interact` and `HotbarBackpack` stand for the keys you have bound to those in the game. `""` turns a hotkey
 off. If two actions have the same hotkey, only one is bound.
 
 ## Shared keys
@@ -67,7 +67,7 @@ F8 opens the hotkey configuration screen. It reads your saved bindings when the 
 
 ## Limits
 
-- Shift-D only handles items whose first menu option is Deploy (place) or Consume. Let me know if you find any outliers.
+- Shift-D only handles items that have Deploy (place) or Consume in their menu. Let me know if you find any outliers.
 - A list of item menu actions from the game data in `uses.lua` to detect the ability to deploy or consume an item. This is updated after new patch releases.
 
 ## Install
