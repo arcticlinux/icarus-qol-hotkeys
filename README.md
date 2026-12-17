@@ -76,4 +76,4 @@ when the game starts.
 
 ## Install
 
-See [INSTALL.txt](INSTALL.txt).
+See [INSTALL.md](INSTALL.md).
