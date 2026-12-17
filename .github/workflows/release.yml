@@ -1,0 +1,40 @@
+name: release
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly, off the busy top of the hour
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: read
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ vars.BUILD_IMAGE }} # the private build image
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look up the game builds
+        id: game
+        shell: bash
+        run: |
+          set -o pipefail
+          curl -sSf https://api.steamcmd.net/v1/info/1149460 |
+            jq -er '.data["1149460"].depots.branches | "builds=\(.public.buildid)-\(.experimental.buildid)"' >> "$GITHUB_OUTPUT"
+      # DepotDownloader records what it has in server/ and fetches only what changed
+      - uses: actions/cache@v4
+        with:
+          path: server
+          key: server-${{ steps.game.outputs.builds }}
+          restore-keys: server-
+      - if: ${{ !env.ACT }}
+        run: python3 /opt/build/release.py
+      - name: Build only, publish nothing
+        if: ${{ env.ACT }}
+        run: python3 /opt/build/release.py --build-only
