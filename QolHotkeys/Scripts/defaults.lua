@@ -18,6 +18,6 @@ return {
     number_opens_bags = false, -- true: selecting a bag with 1 to 0 on the hotbar also opens it
     step_delay       = 0.10, -- seconds between the steps of Add To Stacks, 0.05 to 0.5
     menu_key         = "F8", -- opens the hotkey screen
-    QolHotkey_debug  = false, -- true turns on the debug key, for troubleshooting
+    QolHotkey_debug  = false, -- true turns on logging to UE4SS.log and the debug key, for troubleshooting
     debug_key        = "Ctrl-F2", -- writes what is on screen to UE4SS.log
 }

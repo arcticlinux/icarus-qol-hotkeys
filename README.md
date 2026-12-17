@@ -1,8 +1,6 @@
 # QolHotkeys
 
-Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) Lua mod. It
-works on the game's own buttons and boxes, not on screen positions, so it does not need a calibration for your
-resolution or UI scale.
+Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) Lua mod.
 
 ## Keys
 
@@ -20,8 +18,7 @@ resolution or UI scale.
 ## Configuration
 
 Press F8 to open the hotkey screen, on the startup screen or in game. Click a hotkey to change the keys, or
-press Delete to unbind it. Changes apply at once and are saved. The key that opens the screen is `menu_key` in
-the file below.
+press Delete to unbind it. Changes apply at once. The default `menu_key` is F8 but can be changed in the config file.
 
 Your settings are in `ue4ss\Mods\QolHotkeys\Scripts\config.lua` under the game's `Icarus\Binaries\Win64` folder. The
 F8 screen creates it. Updating the mod does not overwrite it. To edit by hand, create the file with only the settings
@@ -54,25 +51,21 @@ off. If two actions have the same hotkey, only one is bound.
 
 ## Shared keys
 
-The mod cannot hide a key from the game, so the game still acts on the key in your hotkey.
+The mod can't capture keys completely, and they are still passed to the game, so it's possible to overload existing keys but they will still reach the game. It's possible to overload things like movement keys without many problems, but other keys can have unintended interactions. The configuration screen tries to warn about these.
 
 The default hotkeys avoid the keys the game binds by default, with three exceptions:
 
-- Shift-O uses your crafting key (O by default), because both open crafting. The screen can flicker while the mod
+- Shift-Crafting uses your crafting key (O by default), because both open crafting. The screen can flicker while the mod
   reopens it.
-- Shift-F uses your interact key (F by default), so that one press opens the bench. If you press F at a bench while
-  holding Shift to sprint, the cursor also goes to the search box.
-- Shift-D uses D, which moves you right. It only does something with an item under the mouse.
+- Shift-Interact uses the interact key (F by default) and then interacts with the crafting bench.
+- Shift-D for deploy, which deploys or uses items under the mouse cursor. The character will move slightly.
 
-If you have changed your game bindings, the F8 screen shows what else each key does. It reads your saved bindings
-when the game starts.
+F8 opens the hotkey configuration screen. It reads your saved bindings when the game starts, and customizations are saved during updates.
 
 ## Limits
 
-- Shift-D only handles items whose first menu option is Deploy (place) or Consume. It does not use bandages from the
-  menu, repair or split stacks.
-- The list of what each item does is in `uses.lua`, generated from the game's data. After a game update, new items
-  need a new build of the mod.
+- Shift-D only handles items whose first menu option is Deploy (place) or Consume. Let me know if you find any outliers.
+- A list of item menu actions from the game data in `uses.lua` to detect the ability to deploy or consume an item. This is updated after new patch releases.
 
 ## Install
 

@@ -1,5 +1,5 @@
 local UEHelpers = require("UEHelpers")
--- Your config.lua is not part of the download, so an update keeps it. What it leaves out comes from defaults.lua.
+-- config.lua is not part of the mod package, so should be preserved between updates.
 local config = require("defaults")
 local found, own = pcall(require, "config")
 if found then
@@ -13,7 +13,10 @@ for name, use in pairs(require("uses")) do uses[name:lower()] = use end
 local names = require("names")
 local make_screen = require("screen")
 
-local function log(text) print("[QolHotkeys] " .. text .. "\n") end
+-- only when QolHotkey_debug is true, so the log stays empty otherwise
+local function log(text)
+    if config.QolHotkey_debug == true then print("[QolHotkeys] " .. text .. "\n") end
+end
 
 local function valid(object) return object ~= nil and object.IsValid ~= nil and object:IsValid() end
 
@@ -51,7 +54,8 @@ local function search_box(screen)
     return child(child(screen, "UMG_RecipeList"), "SearchBox")
 end
 
--- Focuses the search box of a screen of this kind. False when that screen is not open.
+-- Focuses the search box of the open crafting screen of the wanted kind, "bench" or "character". False when that
+-- screen is not open.
 local function focus_search(wanted)
     local screen, kind = crafting_screen()
     if kind ~= wanted then return false end
@@ -68,7 +72,7 @@ local function in_game(action)
     end)
 end
 
--- The screen takes a moment to open, so try every 100 ms for 2 seconds.
+-- The screen takes a moment to open, try every 100 ms for 2 seconds.
 local function focus_when_open(wanted, tries)
     ExecuteWithDelay(100, function()
         in_game(function()
@@ -81,7 +85,7 @@ end
 
 local typed = {} -- action -> the letter its hotkey also types into a focused text box
 
--- Takes the letter a hotkey just typed back off the end of a text box.
+-- Attempts to delete letters inserted into the search box by hotkey usage
 local function remove_typed(box, name)
     local letter = typed[name]
     if not letter then return end
@@ -93,7 +97,7 @@ local function remove_typed(box, name)
     end)
 end
 
--- True when the cursor is in the quantity box, after removing the typed letter from it.
+-- Detect when the cursor is in the quantity box, and remove typed hotkey from it.
 local function in_amount_box(name)
     local amount = child(crafting_screen(), "CraftingAmount")
     if not (amount and amount:HasKeyboardFocus()) then return false end
@@ -101,7 +105,7 @@ local function in_amount_box(name)
     return true
 end
 
--- True when the cursor is already in the search box. Then only the typed letter is taken back out.
+-- Detect when the cursor is already in the search box and delete typed hotkey from it.
 local function already_searching(name)
     local box = search_box(crafting_screen())
     if not (box and box:HasKeyboardFocus()) then return false end
@@ -111,8 +115,8 @@ end
 
 local actions = {}
 
--- The game also reads Shift+T as T, and can close the open screen some time after the press. So look several
--- times over about a second, reopening or refocusing as needed.
+-- The game also reads Shift+T as T, and can close the open screen some time after the press. Check several times,
+-- reopening or refocusing as needed.
 local CHECKS = { 150, 250, 300, 300, 300 }
 
 local function hold_character_search(step, cleared)
@@ -121,7 +125,7 @@ local function hold_character_search(step, cleared)
             local screen, kind = crafting_screen()
             if kind ~= "character" then
                 local ui = interface()
-                -- the startup screen has its own interface, with no crafting
+                -- disabled in the main menu
                 if not child(ui, "UMG_MainMenu") then return log("search_character: no crafting here") end
                 log("search_character: opening crafting (check " .. step .. ")")
                 ui:TogglePlayerCrafting()
@@ -151,7 +155,7 @@ function actions.search_bench()
     focus_when_open("bench", 20)
 end
 
--- Whether a mouse click would work. The game can grey out the button, the button inside it, or a panel around it.
+-- check if a button is clickable
 local function clickable(button, label)
     local widgets = { button = button, ImageButton = child(button, "ImageButton"),
                       ImageButtonRef = child(button, "ImageButtonRef") }
@@ -212,7 +216,7 @@ local function row_name(item)
     return nil
 end
 
--- What is under the mouse: item name, inventory and slot number, or nil. A slot widget records these twice and
+-- Check what is under the mouse: item name, inventory and slot number, or nil. A slot widget records these twice and
 -- one set can be empty, so take the first set that names an item.
 local function hovered_item()
     local player = UEHelpers.GetPlayerController()
@@ -233,7 +237,7 @@ local function hovered_item()
     return nil
 end
 
--- The first right-click menu options the mod carries out. Remedies and tonics are Consume_From_Menu.
+-- Values for if an item is deployable or consumeable. Remedies and tonics use Consume_From_Menu instead of Consume.
 local USABLE = { Place = true, Consume = true, Consume_From_Menu = true }
 
 -- The open container or bench screen, else nil.
@@ -263,7 +267,7 @@ local function close_container(screen)
         or child(screen, "UMG_BasicButton_Close"), "close")
 end
 
--- Records what the game did with a deploy or consume, to tell a failed one from a good one.
+-- Records what the game did with a deploy or consume.
 local function log_outcome(item, location)
     ExecuteWithDelay(500, function()
         in_game(function()
@@ -285,8 +289,8 @@ local function log_outcome(item, location)
     end)
 end
 
--- Does what the first right-click menu option would do.
-function actions.deploy()
+-- Attempts to deploy or consume item under the cursor
+function actions.deploy_or_consume()
     if already_searching("deploy") or in_amount_box("deploy") then return end
     local item, inventory, location = hovered_item()
     if not item then return log("deploy: no item under the mouse") end
@@ -296,12 +300,12 @@ function actions.deploy()
     end
     local player = UEHelpers.GetPlayerController()
     log("deploy: " .. use .. " " .. item .. " from slot " .. location)
-    -- the right-click menu sends Consume for these; the game ignores their data name
+    -- send Consume for these
     local sent = use
     if use == "Consume_From_Menu" then sent = "Consume" end
     player:OnServer_UseItem(inventory, location, { Value = FName(sent) }, player.Pawn)
     log_outcome(item, location)
-    -- after placing, close the screen, as choosing Deploy from the menu does
+    -- after triggering deploy, close the currently open screen
     if use == "Place" then
         local container = container_screen() -- a storage box or a bench
         if container then return close_container(container) end
@@ -314,8 +318,9 @@ function actions.deploy()
         ui:ToggleInventory()
     end
 end
+actions.deploy = actions.deploy_or_consume -- the setting in config.lua is still called "deploy"
 
--- Which fonts the labels on screen use, one line for each different style, with a sample of its text.
+-- record which fonts labels on the current screen use
 local function log_fonts()
     local seen, labels, failure = {}, 0, nil
     for _, block in ipairs(FindAllOf("TextBlock") or {}) do
@@ -335,14 +340,14 @@ local function log_fonts()
     log("font probe: " .. labels .. " visible labels" .. (failure and ", first error: " .. failure or ""))
 end
 
--- The pause before each further step, from config: 0.05 to 0.5 seconds. Read each time, so a change applies at once.
+-- pause before each step, from config: 0.05 to 0.5 seconds
 local function after(action)
     local seconds = math.min(0.5, math.max(0.05, tonumber(config.step_delay) or 0.1))
     ExecuteWithDelay(math.floor(seconds * 1000 + 0.5), function() in_game(action) end)
 end
 
 local function press_stack(screen, name, sort, inventory, close)
-    -- a bench holds the player's buttons itself, a storage box keeps them in its player side
+    -- storage boxes keep the Add To Stacks button in UMG_PlayerInventory, benches hold it on the screen itself
     local mine = child(screen, "UMG_PlayerInventory") or screen
     local add = child(mine, "TransferLikeButton")
     if not add then return log(name .. ": no Add To Stacks button on this screen") end
@@ -364,7 +369,7 @@ local function press_stack(screen, name, sort, inventory, close)
     local function run(number)
         if not steps[number] then return end
         after(function()
-            -- not if the screen has been closed in the meantime
+            -- stop if the screen is already closed
             if not container_screen() then return end
             steps[number]()
             run(number + 1)
@@ -373,7 +378,7 @@ local function press_stack(screen, name, sort, inventory, close)
     run(1)
 end
 
--- The screen takes a moment to open and fill, so look every 50 ms for 2 seconds.
+-- The screen takes a moment to open, so look every 50 ms for 2 seconds.
 local function when_open(name, use, tries)
     ExecuteWithDelay(50, function()
         in_game(function()
@@ -387,8 +392,8 @@ end
 
 local TAP = 1 -- the interaction type the game passes for a tap of the Interact key
 
--- Uses the open container or bench, else opens what you are looking at. Then clicks Add To Stacks, and if asked
--- the container's Sort, your inventory's Sort and the close button.
+-- Uses the open container or bench, or opens what you are looking at. Clicks Add To Stacks, and sorts container
+-- and/or player inventory and then closes the screen
 local function stack(name, sort, inventory, close)
     if already_searching(name) or in_amount_box(name) then return end
     local function use(screen) press_stack(screen, name, sort, inventory, close) end
@@ -425,7 +430,7 @@ end
 
 local watched = {} -- functions already being watched
 
--- Every visible button and label, and the open screen's own functions: how to find a new button to press.
+-- Log every visible button and label, and the open screen's functions to find pressable buttons.
 local function log_widgets()
     local open = child(interface(), "CurrentDynamicWidget")
     if open then
@@ -459,7 +464,7 @@ end
 -- the game's names for the mouse buttons a hotkey can use
 local MOUSE_IN_GAME = { MIDDLEMOUSEBUTTON = "MOUSE3", THUMBMOUSEBUTTON = "MOUSE4", THUMBMOUSEBUTTON2 = "MOUSE5" }
 
--- Key -> the game actions bound to it, from your saved bindings. Empty if the file cannot be read.
+-- Key -> the game actions bound to it, from the saved bindings. Empty if the file cannot be read.
 local function game_bindings()
     local found = {}
     local file = io.open((os.getenv("LOCALAPPDATA") or "") .. "/Icarus/Saved/Config/WindowsNoEditor/Input.ini", "r")
@@ -500,7 +505,7 @@ local DISPLAY = { INSERT = "Insert", MOUSE3 = "Mouse3", MOUSE4 = "Mouse4", MOUSE
 local usable = {}
 for _, key in ipairs(KEYS) do usable[key] = true end
 
--- "Crafting" and "Interact" in a hotkey mean the key the game uses for that. Each starts as the game's default.
+-- "Crafting" and "Interact" in a hotkey looks up the key set in the game keybindings.
 local game_key = { CRAFTING = "O", INTERACT = "F" }
 for key, actions_on_key in pairs(bound_in_game) do
     for action in pairs(actions_on_key) do
@@ -534,7 +539,7 @@ local function parse(combo)
     return identify(held, key), key, held
 end
 
--- "Ctrl-Shift-C". The key may be a word standing for a game key.
+-- Formats key and modifiers into the text for a hotkey, e.g. "Ctrl-Shift-C".
 local function combo_text(held, key)
     local parts = {}
     for _, modifier in ipairs(MODIFIERS) do
@@ -546,12 +551,12 @@ end
 
 local bound = {} -- hotkey id -> action
 
--- Works out what each hotkey does from the config. Run again after the configuration screen changes one.
+-- Works out what each hotkey does from the config. Runs again after the configuration screen changes.
 local function apply()
     bound, typed = {}, {}
     for _, name in ipairs(ACTION_ORDER) do
         local combo = config[name] or (name == "menu_key" and "F8") or ""
-        -- the debug key exists only for troubleshooting
+        -- the debug key for troubleshooting and logging
         if name == "debug_key" and config.QolHotkey_debug ~= true then combo = "" end
         local id, key, held = parse(combo)
         if combo == "" then
