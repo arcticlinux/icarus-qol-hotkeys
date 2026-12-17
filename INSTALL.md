@@ -26,6 +26,8 @@ Skip this step if you already have UE4SS installed.
 
 ## Change hotkeys
 
+Shift and your Hotbar Backpack key (Shift-G by default) puts what you are carrying, such as a carcass, into a container and closes it.
+
 Press F8 in game. Or copy `ue4ss\Mods\QolHotkeys\Scripts\defaults.lua` to `config.lua` to modify it, then restart
 Icarus. Updating the mod preserves `config.lua`.
 

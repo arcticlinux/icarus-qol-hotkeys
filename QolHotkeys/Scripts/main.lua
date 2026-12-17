@@ -174,11 +174,11 @@ local function clickable(button, label)
     return #off == 0
 end
 
--- Calls use(screen, craft_button) unless there is no crafting screen or the cursor is in a text box.
+-- Calls use(screen, craft_button) unless there is no crafting screen.
 local function with_craft_button(name, use)
     local screen = crafting_screen()
     if not screen then return end
-    if in_amount_box(name) then return end
+    in_amount_box(name) -- the typed letter comes back out, then the build goes ahead with the quantity
     local button = child(screen, "CraftButton") or child(screen, "CraftButton2")
     if not button then return log("no craft button found") end
     -- the button stays enabled with nothing selected, so ask the preview panel
@@ -239,6 +239,13 @@ end
 
 -- Values for if an item is deployable or consumeable. Remedies and tonics use Consume_From_Menu instead of Consume.
 local USABLE = { Place = true, Consume = true, Consume_From_Menu = true }
+-- the hotbar slot a carried item sits in: a carcass, scanner, radar and the like
+local CARRY_SLOT = 10
+
+local function carrying(pawn)
+    local asked, has = pcall(function() return pawn.QuickbarInventory:HasValidItemInSlot(CARRY_SLOT) end)
+    return asked and has == true
+end
 
 -- The open container or bench screen, else nil.
 local function container_screen()
@@ -299,6 +306,8 @@ function actions.deploy_or_consume()
         return log("deploy: nothing to do for " .. item .. " (" .. tostring(use) .. ")")
     end
     local player = UEHelpers.GetPlayerController()
+    -- the game's own menu refuses to deploy while something is carried
+    if carrying(player.Pawn) then return log("deploy: not while carrying something") end
     log("deploy: " .. use .. " " .. item .. " from slot " .. location)
     -- send Consume for these
     local sent = use
@@ -417,6 +426,70 @@ function actions.stack_sort()
     stack("stack_sort", true, config.sort_inventory_after_sort == true, config.close_after_sort == true)
 end
 
+-- Selects the carry slot, closing and later reopening a container if the game will not select it with one open.
+local function select_carry_slot(player, pawn, proceed)
+    local function later(milliseconds, action)
+        ExecuteWithDelay(milliseconds, function() in_game(action) end)
+    end
+    local function select()
+        pcall(function() pawn:OnServer_FocusItem(pawn.QuickbarInventory, CARRY_SLOT) end)
+        pcall(function() player:OnServer_SetFocusedSlot(CARRY_SLOT, true) end)
+    end
+    if pawn.FocusedQuickbarSlot == CARRY_SLOT then return proceed() end
+    select()
+    later(300, function()
+        local screen = container_screen()
+        if pawn.FocusedQuickbarSlot == CARRY_SLOT or not screen then return proceed() end
+        log("carry: not selected with the container open, closing it to select")
+        close_container(screen)
+        later(400, function()
+            select()
+            later(300, proceed)
+        end)
+    end)
+end
+
+-- The open container's inventory and its first empty slot, else nil. The player's own inventories are left out.
+local function first_empty_slot(pawn)
+    local own = pawn:GetFName():ToString()
+    local container, first
+    for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
+        local inventory = valid(slot) and slot:IsVisible() and child(slot, "Inventory")
+        if inventory and not inventory:GetFullName():find(own, 1, true) and not row_name(slot.Item)
+            and (not first or slot.CurrentLocation < first) then
+            container, first = inventory, slot.CurrentLocation
+        end
+    end
+    return container, first
+end
+
+-- Puts the carried item into the first empty slot of the open container, or the one you are looking at, then closes it.
+function actions.carry()
+    if already_searching("carry") or in_amount_box("carry") then return end
+    local player = UEHelpers.GetPlayerController()
+    if not valid(player) or not valid(player.Pawn) then return end
+    local pawn = player.Pawn
+    if not carrying(pawn) then return log("carry: nothing carried") end
+    if not container_screen() and player.bShowMouseCursor == true then return log("carry: another screen is open") end
+    local function shift()
+        if not carrying(pawn) then return end
+        local container, empty = first_empty_slot(pawn)
+        if not empty then return log("carry: the container has no empty slot") end
+        log("carry: into slot " .. empty)
+        player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, container, empty, 0)
+        after(function()
+            local screen = container_screen()
+            if screen then close_container(screen) end
+        end)
+    end
+    select_carry_slot(player, pawn, function()
+        if container_screen() then return shift() end
+        if player.bShowMouseCursor == true then return log("carry: another screen is open") end
+        pawn:OnInteract(TAP)
+        when_open("carry", shift, 40)
+    end)
+end
+
 -- Calls each(owner class name, class) for an object's class and every class it inherits from.
 local function classes(object, each)
     pcall(function()
@@ -492,8 +565,8 @@ end
 local bound_in_game = game_bindings()
 
 local MODIFIERS = { { "CTRL", "CONTROL", "Ctrl" }, { "SHIFT", "SHIFT", "Shift" }, { "ALT", "ALT", "Alt" } }
-local ACTION_ORDER = { "search_character", "search_bench", "max_craft", "craft", "deploy", "stack", "stack_sort",
-                       "menu_key", "debug_key" }
+local ACTION_ORDER = { "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "stack",
+                       "stack_sort", "menu_key", "debug_key" }
 
 local KEYS = {} -- every key a hotkey can use
 for code = string.byte("A"), string.byte("Z") do KEYS[#KEYS + 1] = string.char(code) end
@@ -505,11 +578,13 @@ local DISPLAY = { INSERT = "Insert", MOUSE3 = "Mouse3", MOUSE4 = "Mouse4", MOUSE
 local usable = {}
 for _, key in ipairs(KEYS) do usable[key] = true end
 
--- "Crafting" and "Interact" in a hotkey looks up the key set in the game keybindings.
-local game_key = { CRAFTING = "O", INTERACT = "F" }
+-- "Crafting", "Interact" and "HotbarBackpack" in a hotkey looks up the key set in the game keybindings.
+local game_key = { CRAFTING = "O", INTERACT = "F", HOTBARBACKPACK = "G" }
 for key, actions_on_key in pairs(bound_in_game) do
     for action in pairs(actions_on_key) do
-        if game_key[action:upper()] and usable[key:upper()] then game_key[action:upper()] = key:upper() end
+        local word = action:upper()
+        if word == "HOTBARBACKSLOT" then word = "HOTBARBACKPACK" end -- "Hotbar Backpack" in the game's menu
+        if game_key[word] and usable[key:upper()] then game_key[word] = key:upper() end
     end
 end
 

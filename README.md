@@ -11,6 +11,7 @@ Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github
 | Shift-B | Selects max quantity and crafts | Crafting screen open, recipe selected |
 | Alt-Shift-B | Crafts the current quantity | Crafting screen open, recipe selected |
 | Shift-D | Deploys or consumes the item under the mouse | Mouse over an item |
+| Shift + your Hotbar Backpack key (Shift-G by default) | Puts the carried item in the first empty slot of a container and closes it | Carrying, and looking at it or already open |
 | V | Opens a container or bench and clicks Add To Stacks | Looking at it, or already open |
 | Shift-V | Opens a container or bench, Adds to Stack and then sorts the container | Looking at it, or already open |
 | 1 to 0 | Opens the hotbar item if it is a bag | `number_opens_bags` |
@@ -31,6 +32,7 @@ return {
     max_craft        = "Shift-B",
     craft            = "Alt-Shift-B",
     deploy           = "Shift-D",
+    carry            = "Shift-HotbarBackpack",
     stack            = "V",
     stack_sort       = "Shift-V",
     sort_inventory_after_stack = false,
@@ -53,12 +55,13 @@ off. If two actions have the same hotkey, only one is bound.
 
 The mod can't capture keys completely, and they are still passed to the game, so it's possible to overload existing keys but they will still reach the game. It's possible to overload things like movement keys without many problems, but other keys can have unintended interactions. The configuration screen tries to warn about these.
 
-The default hotkeys avoid the keys the game binds by default, with three exceptions:
+The default hotkeys avoid the keys the game binds by default, with four exceptions:
 
 - Shift-Crafting uses your crafting key (O by default), because both open crafting. The screen can flicker while the mod
   reopens it.
 - Shift-Interact uses the interact key (F by default) and then interacts with the crafting bench.
 - Shift-D for deploy, which deploys or uses items under the mouse cursor. The character will move slightly.
+- Shift-HotbarBackpack uses the Hotbar Backpack key (G by default), which selects the same slot.
 
 F8 opens the hotkey configuration screen. It reads your saved bindings when the game starts, and customizations are saved during updates.
 

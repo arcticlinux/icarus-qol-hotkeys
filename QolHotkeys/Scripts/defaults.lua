@@ -2,13 +2,14 @@
 -- config.lua needs only the settings you want different. Use "" to turn a hotkey off.
 -- Format: any of SHIFT, CTRL, ALT and then a key, joined by "-" or "+". Keys: A to Z, F1 to F12, Insert,
 -- Mouse3 (middle button), Mouse4 and Mouse5 (side buttons).
--- "Crafting" and "Interact" mean the keys you have bound to those in the game.
+-- "Crafting", "Interact" and "HotbarBackpack" mean the keys you have bound to those in the game.
 return {
     search_character = "Shift-Crafting",
     search_bench     = "Shift-Interact", -- looking at a bench: the game opens it, then the cursor goes to its search
     max_craft        = "Shift-B",
     craft            = "Alt-Shift-B",
     deploy           = "Shift-D", -- with the mouse over an item: deploy or consume it
+    carry            = "Shift-HotbarBackpack", -- puts the carried item in the open or looked-at container
     stack            = "V", -- opens the container or bench you look at: Add To Stacks
     stack_sort       = "Shift-V", -- the same, then sort the container
     sort_inventory_after_stack = false, -- true also sorts your inventory

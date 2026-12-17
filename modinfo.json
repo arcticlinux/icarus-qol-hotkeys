@@ -3,7 +3,7 @@
     {
       "name": "QolHotkeys",
       "author": "Michael Best",
-      "version": "0.3",
+      "version": "0.4",
       "compatibility": "",
       "description": "Keyboard shortcuts for crafting and items, with an in-game configuration screen (F8). Requires UE4SS 4.0.0, installed separately; see INSTALL.md.",
       "files": {
