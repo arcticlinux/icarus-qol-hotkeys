@@ -19,7 +19,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Look up the game builds
         id: game
         shell: bash
@@ -28,7 +28,7 @@ jobs:
           curl -sSf https://api.steamcmd.net/v1/info/1149460 |
             jq -er '.data["1149460"].depots.branches | "builds=\(.public.buildid)-\(.experimental.buildid)"' >> "$GITHUB_OUTPUT"
       # DepotDownloader records what it has in server/ and fetches only what changed
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: server
           key: server-${{ steps.game.outputs.builds }}
