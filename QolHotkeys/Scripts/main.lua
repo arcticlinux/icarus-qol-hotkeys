@@ -86,12 +86,13 @@ end
 local typed = {} -- action -> the letter its hotkey also types into a focused text box
 
 -- Attempts to delete letters inserted into the search box by hotkey usage
-local function remove_typed(box, name)
+local function remove_typed(box, name, clear)
     local letter = typed[name]
-    if not letter then return end
+    if not letter and not clear then return end
     ExecuteWithDelay(100, function()
         in_game(function()
             local text = box:GetText():ToString()
+            if clear then return box:SetText(FText("")) end -- focus stays in the box
             if text:sub(-1):upper() == letter then box:SetText(FText(text:sub(1, -2))) end
         end)
     end)
@@ -105,11 +106,11 @@ local function in_amount_box(name)
     return true
 end
 
--- Detect when the cursor is already in the search box and delete typed hotkey from it.
-local function already_searching(name)
+-- Detect when the cursor is already in the search box and delete the typed hotkey from it, or all the text if clear.
+local function already_searching(name, clear)
     local box = search_box(crafting_screen())
     if not (box and box:HasKeyboardFocus()) then return false end
-    remove_typed(box, name)
+    remove_typed(box, name, clear)
     return true
 end
 
@@ -144,13 +145,13 @@ local function hold_character_search(step, cleared)
 end
 
 function actions.search_character()
-    if already_searching("search_character") then return end
+    if already_searching("search_character", true) then return end
     in_amount_box("search_character")
     hold_character_search(1, false)
 end
 
 function actions.search_bench()
-    if already_searching("search_bench") then return end
+    if already_searching("search_bench", true) then return end
     in_amount_box("search_bench")
     focus_when_open("bench", 20)
 end
