@@ -401,6 +401,30 @@ local function when_open(name, use, tries)
 end
 
 local TAP = 1 -- the interaction type the game passes for a tap of the Interact key
+local HOLD = 2 -- and for a long press, which opens a mount
+
+-- The actor and component the game says the player is looking at, else nil.
+local function looked_at(pawn)
+    local ok, actor, component = pcall(function()
+        local hit = pawn.CachedActiveInteractableHit
+        return hit.Actor:get(), hit.Component:get()
+    end)
+    if ok and valid(actor) then return actor, component end
+    return nil
+end
+
+-- True when the player is looking at a mount: a tap on it would ride it, a long press opens its screen.
+local function looking_at_mount(pawn)
+    local actor = looked_at(pawn)
+    return actor ~= nil and actor:GetClass():GetFullName():find("/BP/Mounts/", 1, true) ~= nil
+end
+
+local function describe_look(pawn)
+    local actor, component = looked_at(pawn)
+    if not actor then return "nothing" end
+    local part = valid(component) and component:GetFullName() or "none"
+    return actor:GetClass():GetFullName() .. " | " .. actor:GetFullName() .. " | component " .. part
+end
 
 -- Uses the open container or bench, or opens what you are looking at. Clicks Add To Stacks, and sorts container
 -- and/or player inventory and then closes the screen
@@ -450,18 +474,33 @@ local function select_carry_slot(player, pawn, proceed)
     end)
 end
 
--- The open container's inventory and its first empty slot, else nil. The player's own inventories are left out.
-local function first_empty_slot(pawn)
+-- The open container's inventories that have an empty slot, as { inventory, first empty slot }, smallest inventory
+-- first. A mount has several (saddle, heavy cargo, ordinary) and only the cargo takes a carried item. The player's own
+-- inventories are left out.
+local function empty_slots(pawn)
     local own = pawn:GetFName():ToString()
-    local container, first
+    local found, order = {}, {}
     for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
         local inventory = valid(slot) and slot:IsVisible() and child(slot, "Inventory")
-        if inventory and not inventory:GetFullName():find(own, 1, true) and not row_name(slot.Item)
-            and (not first or slot.CurrentLocation < first) then
-            container, first = inventory, slot.CurrentLocation
+        if inventory and not inventory:GetFullName():find(own, 1, true) then
+            local name = inventory:GetFName():ToString()
+            if not found[name] then
+                found[name] = { inventory = inventory, size = 0 }
+                order[#order + 1] = found[name]
+            end
+            local target = found[name]
+            target.size = target.size + 1
+            if not row_name(slot.Item) and (not target.first or slot.CurrentLocation < target.first) then
+                target.first = slot.CurrentLocation
+            end
         end
     end
-    return container, first
+    local targets = {}
+    for _, target in ipairs(order) do
+        if target.first then targets[#targets + 1] = target end
+    end
+    table.sort(targets, function(left, right) return left.size < right.size end)
+    return targets
 end
 
 -- Clicks Take All on the fishing trap, where the game's own key does nothing. Other containers and benches already
@@ -484,22 +523,27 @@ function actions.carry()
     local pawn = player.Pawn
     if not carrying(pawn) then return log("carry: nothing carried") end
     if not container_screen() and player.bShowMouseCursor == true then return log("carry: another screen is open") end
-    local function shift()
-        if not carrying(pawn) then return end
-        local container, empty = first_empty_slot(pawn)
-        if not empty then return log("carry: the container has no empty slot") end
-        log("carry: into slot " .. empty)
-        player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, container, empty, 0)
-        after(function()
+    -- the game leaves the item in your hands when an inventory refuses it, so try the next one
+    local function shift(targets, index)
+        targets = targets or empty_slots(pawn)
+        index = index or 1
+        if not carrying(pawn) then
+            -- stored: close the container. On the first try there is nothing to store and nothing to close.
             local screen = container_screen()
-            if screen then close_container(screen) end
-        end)
+            if index > 1 and screen then close_container(screen) end
+            return
+        end
+        local target = targets[index]
+        if not target then return log(index == 1 and "carry: the container has no empty slot" or "carry: refused") end
+        log("carry: into slot " .. target.first .. " of " .. target.inventory:GetFullName())
+        player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
+        ExecuteWithDelay(400, function() in_game(function() shift(targets, index + 1) end) end)
     end
     select_carry_slot(player, pawn, function()
         if container_screen() then return shift() end
         if player.bShowMouseCursor == true then return log("carry: another screen is open") end
-        pawn:OnInteract(TAP)
-        when_open("carry", shift, 40)
+        pawn:OnInteract(looking_at_mount(pawn) and HOLD or TAP)
+        when_open("carry", function() shift() end, 40)
     end)
 end
 
@@ -537,6 +581,8 @@ local function log_widgets()
 end
 
 function actions.debug_key()
+    local player = UEHelpers.GetPlayerController()
+    if valid(player) and valid(player.Pawn) then log("looking at: " .. describe_look(player.Pawn)) end
     log_widgets()
     local screen, kind = crafting_screen()
     if not screen then return log_fonts() end
