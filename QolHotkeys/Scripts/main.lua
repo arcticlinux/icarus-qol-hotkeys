@@ -463,6 +463,18 @@ local function first_empty_slot(pawn)
     return container, first
 end
 
+-- Clicks Take All on the fishing trap, where the game's own key does nothing. Other containers and benches already
+-- work with the game's key, so they are left to it.
+function actions.take_all()
+    if already_searching("take_all") or in_amount_box("take_all") then return end
+    local screen
+    for _, widget in ipairs(FindAllOf("UMG_Fishing_Trap_C") or {}) do -- closed ones can linger, so take the visible one
+        if valid(widget) and widget:IsVisible() then screen = widget end
+    end
+    if not screen then return log("take all: no fishing trap open") end
+    click(child(screen, "TakeAllButtonInput"), "take all")
+end
+
 -- Puts the carried item into the first empty slot of the open container, or the one you are looking at, then closes it.
 function actions.carry()
     if already_searching("carry") or in_amount_box("carry") then return end
@@ -565,8 +577,8 @@ end
 local bound_in_game = game_bindings()
 
 local MODIFIERS = { { "CTRL", "CONTROL", "Ctrl" }, { "SHIFT", "SHIFT", "Shift" }, { "ALT", "ALT", "Alt" } }
-local ACTION_ORDER = { "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "stack",
-                       "stack_sort", "menu_key", "debug_key" }
+local ACTION_ORDER = { "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "take_all",
+                       "stack", "stack_sort", "menu_key", "debug_key" }
 
 local KEYS = {} -- every key a hotkey can use
 for code = string.byte("A"), string.byte("Z") do KEYS[#KEYS + 1] = string.char(code) end

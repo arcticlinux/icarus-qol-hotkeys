@@ -13,6 +13,8 @@ local ROWS = {
       about = "Deploys or consumes item under mouse cursor." },
     { id = "carry", label = "Store carried item", follows = "HotbarBackpack", action = "HotbarBackSlot",
       about = "Stores the carried item in a container, then closes it." },
+    { id = "take_all", label = "Take all from fishing trap",
+      about = "Clicks Take All on an open fishing trap, where the game's own key does nothing." },
     { id = "stack", label = "Add to stacks",
       about = "Opens the container or bench you look at and clicks Add To Stacks." },
     { id = "close_after_stack", label = "Close after adding to stacks", toggle = true,
@@ -33,7 +35,8 @@ local ROWS = {
 -- the shipped hotkeys, for Restore Defaults
 local DEFAULTS = {
     search_character = "Shift-Crafting", search_bench = "Shift-Interact", max_craft = "Shift-B",
-    craft = "Alt-Shift-B", deploy = "Shift-D", carry = "Shift-HotbarBackpack", stack = "V", stack_sort = "Shift-V",
+    craft = "Alt-Shift-B", deploy = "Shift-D", carry = "Shift-HotbarBackpack", take_all = "Q", stack = "V",
+    stack_sort = "Shift-V",
     close_after_stack = false, close_after_sort = false,
     sort_inventory_after_stack = false, sort_inventory_after_sort = false, step_delay = 0.1, number_opens_bags = false,
 }
@@ -67,7 +70,7 @@ return function(api)
             "return {",
         }
         for _, name in ipairs({ "search_character", "search_bench", "max_craft", "craft", "deploy",
-                                "carry", "stack", "stack_sort", "menu_key", "debug_key" }) do
+                                "carry", "take_all", "stack", "stack_sort", "menu_key", "debug_key" }) do
             lines[#lines + 1] = string.format("    %s = %q,", name, config[name] or "")
         end
         for _, name in ipairs({ "sort_inventory_after_stack", "close_after_stack",
@@ -514,7 +517,7 @@ return function(api)
         text("CRAFTING AND ITEMS", 900, 215, 395, GREEN, 11, 2)
         rect(157, 238, 1144, 1, GREEN)
         for number, item in ipairs(ROWS) do
-            local y = 250 + (number - 1) * 55
+            local y = 250 + (number - 1) * 52
             local fill = number % 2 == 1 and ROW or ALT
             local indent = item.toggle and not item.alone and 30 or 0
             rect(157 + indent, y, 572 - indent, 50, fill)
@@ -636,7 +639,7 @@ return function(api)
         end
         local taken
         for _, name in ipairs({ "search_character", "search_bench", "max_craft", "craft", "deploy", "carry",
-                                "stack", "stack_sort", "debug_key" }) do
+                                "take_all", "stack", "stack_sort", "debug_key" }) do
             local off = name == "debug_key" and config.QolHotkey_debug ~= true
             if name ~= item.id and not off and api.parse(config[name] or "") == id then taken = name end
         end

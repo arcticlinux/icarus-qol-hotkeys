@@ -10,6 +10,7 @@ return {
     craft            = "Alt-Shift-B",
     deploy           = "Shift-D", -- with the mouse over an item: deploy or consume it
     carry            = "Shift-HotbarBackpack", -- puts the carried item in the open or looked-at container
+    take_all         = "Q", -- clicks Take All on an open fishing trap (the game's own key misses it)
     stack            = "V", -- opens the container or bench you look at: Add To Stacks
     stack_sort       = "Shift-V", -- the same, then sort the container
     sort_inventory_after_stack = false, -- true also sorts your inventory
