@@ -110,7 +110,7 @@ end
 local function already_searching(name, clear)
     local box = search_box(crafting_screen())
     if not (box and box:HasKeyboardFocus()) then return false end
-    remove_typed(box, name, clear)
+    if clear then remove_typed(box, name, clear) end -- otherwise you are typing: leave the box alone
     return true
 end
 
