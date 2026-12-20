@@ -308,7 +308,7 @@ function actions.deploy_or_consume()
     end
     local player = UEHelpers.GetPlayerController()
     -- the game's own menu refuses to deploy while something is carried
-    if carrying(player.Pawn) then return log("deploy: not while carrying something") end
+    if use == "Place" and carrying(player.Pawn) then return log("deploy: not while carrying something") end
     log("deploy: " .. use .. " " .. item .. " from slot " .. location)
     -- send Consume for these
     local sent = use
