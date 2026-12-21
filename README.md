@@ -11,7 +11,7 @@ Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github
 | Shift-B | Selects max quantity and crafts | Crafting screen open, recipe selected |
 | Alt-Shift-B | Crafts the current quantity | Crafting screen open, recipe selected |
 | Shift-D | Deploys or consumes the item under the mouse | Mouse over an item |
-| Shift + Hotbar Backpack key (Shift-G by default) | Opens a container or bench and puts the hotbar backpack item in the first empty spot | Carrying, and looking at it or already open |
+| Shift + Hotbar Backpack key (Shift-G by default) | Opens a container, bench or mount and puts the hotbar backpack item in the first empty spot | Carrying, and looking at it or already open |
 | V | Opens a container or bench and clicks Add To Stacks | Looking at it, or already open |
 | Shift-V | Opens a container or bench, Adds to Stack and then sorts the container | Looking at it, or already open |
 | 1 to 0 | Opens the hotbar item if it is a bag | `number_opens_bags` |
@@ -21,7 +21,7 @@ Keyboard shortcuts for crafting and items in Icarus, as a [UE4SS](https://github
 Press F8 to open the hotkey screen, on the startup screen or in game. Click a hotkey to change the keys, or
 press Delete to unbind it. Changes apply at once. The default `menu_key` is F8 but can be changed in the config file.
 
-Your settings are in `ue4ss\Mods\QolHotkeys\Scripts\config.lua` under the game's `Icarus\Binaries\Win64` folder. The
+Your settings are in `ue4ss\Mods\QolHotkeys\config.lua` under the game's `Icarus\Binaries\Win64` folder. The
 F8 screen creates it. Updating the mod does not overwrite it. To edit by hand, create the file with only the settings
 you want to change, then restart Icarus. These are the defaults, from `defaults.lua`:
 
@@ -61,7 +61,7 @@ The default hotkeys avoid the keys the game binds by default, with four exceptio
   reopens it.
 - Shift-Interact uses the interact key (F by default) and then interacts with the crafting bench.
 - Shift-D for deploy, which deploys or uses items under the mouse cursor. The character will move slightly.
-- Shift-HotbarBackpack uses the Hotbar Backpack key (G by default), which selects the same slot.
+- Shift-HotbarBackpack uses the Hotbar Backpack key (G by default).
 
 F8 opens the hotkey configuration screen. It reads your saved bindings when the game starts, and customizations are saved during updates.
 

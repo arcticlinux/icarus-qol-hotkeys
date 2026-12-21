@@ -26,7 +26,7 @@ Skip this step if you already have UE4SS installed.
 
 ## Change hotkeys
 
-Press F8 to configure hotkeys in game. Or copy `ue4ss\Mods\QolHotkeys\Scripts\defaults.lua` to `config.lua` to modify it, then restart
+Press F8 to configure hotkeys in game. Or copy `ue4ss\Mods\QolHotkeys\Scripts\defaults.lua` to `ue4ss\Mods\QolHotkeys\config.lua` to modify it, then restart
 Icarus. Updating the mod preserves `config.lua`.
 
 ## Uninstall

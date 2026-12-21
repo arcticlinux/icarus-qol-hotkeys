@@ -3,8 +3,7 @@ on:
   schedule:
     - cron: "17 * * * *" # hourly, off the busy top of the hour
   push:
-    branches: [main]
-    paths: [QolHotkeys/**] # a change to the mod itself; the schedule catches new game builds
+    tags: ["v[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+"] # a new version; the schedule catches new game builds
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # release.py counts the changes to the mod
+          fetch-depth: 0 # release.py needs the tags and history
       - name: Look up the game builds
         id: game
         shell: bash

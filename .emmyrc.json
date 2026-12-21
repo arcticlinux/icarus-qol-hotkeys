@@ -1,0 +1,21 @@
+{
+  "diagnostics": {
+    "globals": [
+      "CancelDelayedAction",
+      "DumpAllObjects",
+      "ExecuteInGameThread",
+      "ExecuteWithDelay",
+      "FName",
+      "FText",
+      "FindAllOf",
+      "Key",
+      "LoopInGameThreadWithDelay",
+      "ModifierKey",
+      "NotifyOnNewObject",
+      "RegisterHook",
+      "RegisterKeyBind",
+      "StaticConstructObject",
+      "StaticFindObject"
+    ]
+  }
+}

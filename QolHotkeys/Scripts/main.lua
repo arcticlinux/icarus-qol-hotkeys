@@ -1,15 +1,32 @@
 local UEHelpers = require("UEHelpers")
--- config.lua is not part of the mod package, so should be preserved between updates.
+-- config.lua is not part of the mod package, so should be preserved between updates. The F8 screen saves it beside
+-- the Scripts folder, because UE4SS reloads the mod when a file inside Scripts changes. One left in Scripts by an
+-- older version is still read, then the newer one's settings win.
+local folder = debug.getinfo(1, "S").source:match("^@(.*[\\/])")
+local settings_dir = folder .. "../"
 local config = require("defaults")
 local found, own = pcall(require, "config")
 if found then
-    for name, value in pairs(own) do config[name] = value end
+    for name, value in pairs(own) do
+        config[name] = value
+    end
 elseif not tostring(own):find("module 'config' not found", 1, true) then
     error(own) -- a mistake in config.lua: stop, so the screen cannot save over it
 end
+local saved = io.open(settings_dir .. "config.lua", "r")
+if saved then
+    saved:close()
+    local chunk, err = loadfile(settings_dir .. "config.lua")
+    if not chunk then error(err) end -- a mistake in config.lua: stop, so the screen cannot save over it
+    for name, value in pairs(chunk()) do
+        config[name] = value
+    end
+end
 -- the game ignores capitals in item names (Firepit is FirePit in its data), so look them up that way
 local uses = {}
-for name, use in pairs(require("uses")) do uses[name:lower()] = use end
+for name, use in pairs(require("uses")) do
+    uses[name:lower()] = use
+end
 local names = require("names")
 local make_screen = require("screen")
 
@@ -18,7 +35,9 @@ local function log(text)
     if config.QolHotkey_debug == true then print("[QolHotkeys] " .. text .. "\n") end
 end
 
-local function valid(object) return object ~= nil and object.IsValid ~= nil and object:IsValid() end
+local function valid(object)
+    return object ~= nil and object.IsValid ~= nil and object:IsValid()
+end
 
 local function child(object, name)
     if not valid(object) then return nil end
@@ -54,6 +73,20 @@ local function search_box(screen)
     return child(child(screen, "UMG_RecipeList"), "SearchBox")
 end
 
+-- True when this game joined someone else's session, where each step takes longer to come back. Not being able to
+-- tell counts as local.
+local session_logged = false
+local function remote_session()
+    local ok, server = pcall(function ()
+        return StaticFindObject("/Script/Engine.Default__KismetSystemLibrary"):IsServer(UEHelpers.GetWorld())
+    end)
+    if not session_logged then
+        session_logged = true
+        log("session: IsServer " .. tostring(ok) .. " " .. tostring(server))
+    end
+    return ok and server == false
+end
+
 -- Focuses the search box of the open crafting screen of the wanted kind, "bench" or "character". False when that
 -- screen is not open.
 local function focus_search(wanted)
@@ -61,21 +94,22 @@ local function focus_search(wanted)
     if kind ~= wanted then return false end
     local box = search_box(screen)
     if not box then return false end
+    box:SetText(FText("")) -- the same as a second press of the hotkey would do
     box:SetKeyboardFocus()
     return true
 end
 
 local function in_game(action)
-    ExecuteInGameThread(function()
-        local ok, err = pcall(action)
+    ExecuteInGameThread(function ()
+        local ok, err = xpcall(action, debug.traceback)
         if not ok then log("error: " .. tostring(err)) end
     end)
 end
 
 -- The screen takes a moment to open, try every 100 ms for 2 seconds.
 local function focus_when_open(wanted, tries)
-    ExecuteWithDelay(100, function()
-        in_game(function()
+    ExecuteWithDelay(100, function ()
+        in_game(function ()
             if focus_search(wanted) then return end
             if tries > 1 then return focus_when_open(wanted, tries - 1) end
             log("no " .. wanted .. " search box found")
@@ -89,8 +123,8 @@ local typed = {} -- action -> the letter its hotkey also types into a focused te
 local function remove_typed(box, name, clear)
     local letter = typed[name]
     if not letter and not clear then return end
-    ExecuteWithDelay(100, function()
-        in_game(function()
+    ExecuteWithDelay(100, function ()
+        in_game(function ()
             local text = box:GetText():ToString()
             if clear then return box:SetText(FText("")) end -- focus stays in the box
             if text:sub(-1):upper() == letter then box:SetText(FText(text:sub(1, -2))) end
@@ -121,8 +155,8 @@ local actions = {}
 local CHECKS = { 150, 250, 300, 300, 300 }
 
 local function hold_character_search(step, cleared)
-    ExecuteWithDelay(CHECKS[step], function()
-        in_game(function()
+    ExecuteWithDelay(CHECKS[step], function ()
+        in_game(function ()
             local screen, kind = crafting_screen()
             if kind ~= "character" then
                 local ui = interface()
@@ -134,8 +168,10 @@ local function hold_character_search(step, cleared)
                 local box = search_box(screen)
                 if not box then return log("no character search box found") end
                 if not box:HasKeyboardFocus() then
-                    if not cleared then box:SetText(FText("")) end
-                    cleared = true
+                    -- the game can close and reopen the screen between checks: clear each new box once
+                    local name = box:GetFullName()
+                    if cleared ~= name then box:SetText(FText("")) end
+                    cleared = name
                     box:SetKeyboardFocus()
                 end
             end
@@ -158,8 +194,11 @@ end
 
 -- check if a button is clickable
 local function clickable(button, label)
-    local widgets = { button = button, ImageButton = child(button, "ImageButton"),
-                      ImageButtonRef = child(button, "ImageButtonRef") }
+    local widgets = {
+        button = button,
+        ImageButton = child(button, "ImageButton"),
+        ImageButtonRef = child(button, "ImageButtonRef")
+    }
     local parent, depth = button:GetParent(), 1
     while valid(parent) and depth <= 8 do
         widgets["parent" .. depth] = parent
@@ -191,7 +230,7 @@ end
 
 function actions.craft()
     if already_searching("craft") then return end
-    with_craft_button("craft", function(_, button)
+    with_craft_button("craft", function (_, button)
         if not clickable(button, "craft") then return end
         log("craft: OnClicked")
         button:OnClicked()
@@ -200,19 +239,35 @@ end
 
 function actions.max_craft()
     if already_searching("max_craft") then return end
-    with_craft_button("max_craft", function(screen)
+    with_craft_button("max_craft", function (screen)
         local max = child(screen, "MaxButton")
         if not max then return log("no max button found") end
-        if not clickable(max, "max") then return end
-        log("max: OnClicked")
-        max:OnClicked()
-        -- let the quantity update before crafting
-        ExecuteWithDelay(200, function() in_game(actions.craft) end)
+        -- Max and Craft grey out when the new maximum is below the old quantity, so go to the minimum first
+        local min = child(screen, "MinButton")
+        if min then
+            log("max: min first")
+            pcall(function () min:OnClicked() end)
+        else
+            local amount = child(screen, "CraftingAmount")
+            if amount then
+                log("max: no min button, quantity set to 1 first")
+                pcall(function () amount:SetText(FText("1")) end)
+            end
+        end
+        ExecuteWithDelay(150, function ()
+            in_game(function ()
+                if not clickable(max, "max") then return end
+                log("max: OnClicked")
+                max:OnClicked()
+                -- let the quantity update before crafting
+                ExecuteWithDelay(200, function () in_game(actions.craft) end)
+            end)
+        end)
     end)
 end
 
 local function row_name(item)
-    local ok, name = pcall(function() return item.ItemStaticData.RowName:ToString() end)
+    local ok, name = pcall(function () return item.ItemStaticData.RowName:ToString() end)
     if ok and name ~= "" and name ~= "None" then return name end
     return nil
 end
@@ -226,12 +281,14 @@ local function hovered_item()
         if valid(slot) and slot.ItemHovered and slot:IsVisible() then
             local sets = {
                 { row_name(slot.Item), child(slot, "Inventory"), slot.CurrentLocation },
-                { row_name(slot.CachedItem), child(slot, "CachedInventory"), slot.CachedLocation },
+                { row_name(slot.CachedItem), child(slot, "CachedInventory"), slot.CachedLocation }
             }
-            log("hovered slot: Item " .. tostring(sets[1][1]) .. " at " .. tostring(sets[1][3])
-                .. ", CachedItem " .. tostring(sets[2][1]) .. " at " .. tostring(sets[2][3]))
+            log(
+                "hovered slot: Item " .. tostring(sets[1][1]) .. " at " .. tostring(sets[1][3]) .. ", CachedItem "
+                    .. tostring(sets[2][1]) .. " at " .. tostring(sets[2][3])
+            )
             for _, set in ipairs(sets) do
-                if set[1] and set[2] and set[3] then return set[1], set[2], set[3] end
+                if set[1] and set[2] and set[3] then return set[1], set[2], set[3], slot end
             end
         end
     end
@@ -244,7 +301,7 @@ local USABLE = { Place = true, Consume = true, Consume_From_Menu = true }
 local CARRY_SLOT = 10
 
 local function carrying(pawn)
-    local asked, has = pcall(function() return pawn.QuickbarInventory:HasValidItemInSlot(CARRY_SLOT) end)
+    local asked, has = pcall(function () return pawn.QuickbarInventory:HasValidItemInSlot(CARRY_SLOT) end)
     return asked and has == true
 end
 
@@ -264,37 +321,60 @@ local function click(button, label)
     if pcall(function() button:OnClicked() end) then return log(label .. ": OnClicked") end
     local inner = child(button, "ImageButton")
     if not inner then return log(label .. ": no button inside") end
-    local counted, bindings = pcall(function() return inner.OnClicked:GetBindings() end)
+    local counted, bindings = pcall(function () return inner.OnClicked:GetBindings() end)
     log(label .. ": clicking, handlers " .. (counted and tostring(bindings and #bindings or 0) or "unknown"))
     inner.OnClicked:Broadcast()
 end
 
 local function close_container(screen)
     -- benches, storage boxes and mounts each name the button differently
-    click(child(screen, "CloseButton") or child(screen, "UMG_BasicButton_2")
-        or child(screen, "UMG_BasicButton_Close"), "close")
+    click(
+        child(screen, "CloseButton") or child(screen, "UMG_BasicButton_2") or child(screen, "UMG_BasicButton_Close"),
+        "close"
+    )
 end
 
 -- Records what the game did with a deploy or consume.
 local function log_outcome(item, location)
-    ExecuteWithDelay(500, function()
-        in_game(function()
+    ExecuteWithDelay(500, function ()
+        in_game(function ()
             local player = UEHelpers.GetPlayerController()
             if not valid(player) then return end
-            local ok, focused = pcall(function() return player.Pawn.FocusedQuickbarSlot end)
+            local ok, focused = pcall(function () return player.Pawn.FocusedQuickbarSlot end)
             local held, left = "nothing", "nothing"
             for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
-                pcall(function()
+                pcall(function ()
                     local name = row_name(slot.Item)
                     if not name then return end
                     if name == item and slot.CurrentLocation == location then left = name end
                     if ok and slot.CurrentLocation == focused and slot:IsVisible() then held = name end
                 end)
             end
-            log("deploy: afterwards selected slot " .. tostring(ok and focused) .. " shows " .. held
-                .. ", slot " .. location .. " still has " .. left .. ", cursor " .. tostring(player.bShowMouseCursor))
+            log("deploy: afterwards selected slot " .. tostring(ok and focused)
+                    .. " shows " .. held
+                    .. ", slot " .. location
+                    .. " still has " .. left
+                    .. ", cursor " .. tostring(player.bShowMouseCursor))
         end)
     end)
+end
+
+-- The player character that owns an inventory. On a mount the controller's pawn is the mount, and the game's own
+-- menu sends the use as the character.
+local function owner_character(inventory, fallback)
+    local found = fallback
+    pcall(function ()
+        local object = inventory
+        for _ = 1, 8 do
+            object = object:GetOuter()
+            if not valid(object) then return end
+            if object:GetClass():GetFName():ToString():find("PlayerCharacter", 1, true) then
+                found = object
+                return
+            end
+        end
+    end)
+    return found
 end
 
 -- Attempts to deploy or consume item under the cursor
@@ -309,11 +389,15 @@ function actions.deploy_or_consume()
     local player = UEHelpers.GetPlayerController()
     -- the game's own menu refuses to deploy while something is carried
     if use == "Place" and carrying(player.Pawn) then return log("deploy: not while carrying something") end
-    log("deploy: " .. use .. " " .. item .. " from slot " .. location)
+    local user = owner_character(inventory, player.Pawn)
+    log(
+        "deploy: " .. use .. " " .. item .. " from slot " .. location .. ", as " .. user:GetFullName() .. " (pawn "
+            .. player.Pawn:GetFullName() .. ")"
+    )
     -- send Consume for these
     local sent = use
     if use == "Consume_From_Menu" then sent = "Consume" end
-    player:OnServer_UseItem(inventory, location, { Value = FName(sent) }, player.Pawn)
+    player:OnServer_UseItem(inventory, location, { Value = FName(sent) }, user)
     log_outcome(item, location)
     -- after triggering deploy, close the currently open screen
     if use == "Place" then
@@ -334,12 +418,14 @@ actions.deploy = actions.deploy_or_consume -- the setting in config.lua is still
 local function log_fonts()
     local seen, labels, failure = {}, 0, nil
     for _, block in ipairs(FindAllOf("TextBlock") or {}) do
-        local ok, err = pcall(function()
+        local ok, err = pcall(function ()
             if not block:IsVisible() then return end
             labels = labels + 1
             local font, text = block.Font, block:GetText():ToString()
-            local style = string.format("%s, face %s, size %s, spacing %s", font.FontObject:GetFullName(),
-                font.TypefaceFontName:ToString(), tostring(font.Size), tostring(font.LetterSpacing))
+            local style = string.format(
+                "%s, face %s, size %s, spacing %s", font.FontObject:GetFullName(), font.TypefaceFontName:ToString(),
+                tostring(font.Size), tostring(font.LetterSpacing)
+            )
             if text ~= "" and not seen[style] then
                 seen[style] = true
                 log("font: " .. style .. ": " .. text:sub(1, 40))
@@ -353,7 +439,8 @@ end
 -- pause before each step, from config: 0.05 to 0.5 seconds
 local function after(action)
     local seconds = math.min(0.5, math.max(0.05, tonumber(config.step_delay) or 0.1))
-    ExecuteWithDelay(math.floor(seconds * 1000 + 0.5), function() in_game(action) end)
+    if remote_session() then seconds = seconds * 2 end
+    ExecuteWithDelay(math.floor(seconds * 1000 + 0.5), function () in_game(action) end)
 end
 
 local function press_stack(screen, name, sort, inventory, close)
@@ -364,21 +451,21 @@ local function press_stack(screen, name, sort, inventory, close)
     click(add, "add to stacks")
     local steps = {}
     if sort then
-        steps[#steps + 1] = function()
+        steps[#steps + 1] = function ()
             click(child(child(child(screen, "UMG_DeviceInventory"), "UMG_Sort"), "SortButton"), "sort")
         end
     end
     if inventory then
-        steps[#steps + 1] = function() click(child(child(mine, "UMG_Sort"), "SortButton"), "sort inventory") end
+        steps[#steps + 1] = function () click(child(child(mine, "UMG_Sort"), "SortButton"), "sort inventory") end
     end
     if close then
-        steps[#steps + 1] = function()
+        steps[#steps + 1] = function ()
             close_container(screen)
         end
     end
     local function run(number)
         if not steps[number] then return end
-        after(function()
+        after(function ()
             -- stop if the screen is already closed
             if not container_screen() then return end
             steps[number]()
@@ -390,8 +477,8 @@ end
 
 -- The screen takes a moment to open, so look every 50 ms for 2 seconds.
 local function when_open(name, use, tries)
-    ExecuteWithDelay(50, function()
-        in_game(function()
+    ExecuteWithDelay(50, function ()
+        in_game(function ()
             local screen = container_screen()
             if screen then return after(function() if container_screen() then use(screen) end end) end
             if tries > 1 then return when_open(name, use, tries - 1) end
@@ -405,7 +492,7 @@ local HOLD = 2 -- and for a long press, which opens a mount
 
 -- The actor and component the game says the player is looking at, else nil.
 local function looked_at(pawn)
-    local ok, actor, component = pcall(function()
+    local ok, actor, component = pcall(function ()
         local hit = pawn.CachedActiveInteractableHit
         return hit.Actor:get(), hit.Component:get()
     end)
@@ -430,7 +517,9 @@ end
 -- and/or player inventory and then closes the screen
 local function stack(name, sort, inventory, close)
     if already_searching(name) or in_amount_box(name) then return end
-    local function use(screen) press_stack(screen, name, sort, inventory, close) end
+    local function use(screen)
+        press_stack(screen, name, sort, inventory, close)
+    end
     local screen = container_screen()
     if screen then return use(screen) end
     local player = UEHelpers.GetPlayerController()
@@ -454,20 +543,20 @@ end
 -- Selects the carry slot, closing and later reopening a container if the game will not select it with one open.
 local function select_carry_slot(player, pawn, proceed)
     local function later(milliseconds, action)
-        ExecuteWithDelay(milliseconds, function() in_game(action) end)
+        ExecuteWithDelay(milliseconds, function () in_game(action) end)
     end
     local function select()
-        pcall(function() pawn:OnServer_FocusItem(pawn.QuickbarInventory, CARRY_SLOT) end)
-        pcall(function() player:OnServer_SetFocusedSlot(CARRY_SLOT, true) end)
+        pcall(function () pawn:OnServer_FocusItem(pawn.QuickbarInventory, CARRY_SLOT) end)
+        pcall(function () player:OnServer_SetFocusedSlot(CARRY_SLOT, true) end)
     end
     if pawn.FocusedQuickbarSlot == CARRY_SLOT then return proceed() end
     select()
-    later(300, function()
+    later(300, function ()
         local screen = container_screen()
         if pawn.FocusedQuickbarSlot == CARRY_SLOT or not screen then return proceed() end
         log("carry: not selected with the container open, closing it to select")
         close_container(screen)
-        later(400, function()
+        later(400, function ()
             select()
             later(300, proceed)
         end)
@@ -499,8 +588,147 @@ local function empty_slots(pawn)
     for _, target in ipairs(order) do
         if target.first then targets[#targets + 1] = target end
     end
-    table.sort(targets, function(left, right) return left.size < right.size end)
+    table.sort(targets, function (left, right) return left.size < right.size end)
     return targets
+end
+
+-- Ctrl-click on a mount's heavy slot: moves that item to your own heavy slot. A heavy slot is one that shows the bulky
+-- visual, or else the smallest of the open container's inventories, so a click elsewhere is left to the game.
+function actions.heavy_to_player()
+    local player = UEHelpers.GetPlayerController()
+    if not valid(player) or not valid(player.Pawn) or not container_screen() then return end
+    local item, inventory, location, hovered = hovered_item()
+    if not item then return end
+    local own = player.Pawn:GetFName():ToString()
+    local sizes, wanted, saddle = {}, inventory:GetFName():ToString(), {}
+    for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
+        local other = valid(slot) and slot:IsVisible() and child(slot, "Inventory")
+        if other and not other:GetFullName():find(own, 1, true) then
+            local name = other:GetFName():ToString()
+            if not sizes[name] then
+                local chain, current = {}, slot
+                for _ = 1, 12 do
+                    current = current:GetOuter()
+                    if not valid(current) then break end
+                    chain[#chain + 1] = current:GetClass():GetFName():ToString()
+                    if chain[#chain]:find("Saddle", 1, true) then saddle[name] = true end
+                end
+                log("heavy: " .. name .. " inside " .. table.concat(chain, " < "))
+            end
+            sizes[name] = (sizes[name] or 0) + 1
+        end
+    end
+    local smallest, count = math.huge, 0
+    for name, size in pairs(sizes) do
+        if not saddle[name] then
+            smallest, count = math.min(smallest, size), count + 1
+        end
+    end
+    -- a heavy slot shows the bulky visual; the size limit guards against that visual being on every slot
+    local bulky = hovered.Visual_BulkySlot == true
+    local bulky_shown = bulky and (sizes[wanted] or 99) <= 5
+    log(
+        "heavy: " .. item .. " in " .. wanted .. ", " .. tostring(sizes[wanted]) .. " slots, smallest " .. smallest
+            .. ", Visual_BulkySlot " .. tostring(hovered.Visual_BulkySlot) .. ", Visual_LightSlot "
+            .. tostring(hovered.Visual_LightSlot)
+    )
+    if not bulky_shown then
+        if saddle[wanted] then return end
+        if count < 2 or sizes[wanted] ~= smallest then return end
+    end
+    if carrying(player.Pawn) then return log("heavy: your heavy slot is full") end
+    player:OnServer_ShiftItem(inventory, location, player.Pawn.QuickbarInventory, CARRY_SLOT, 0)
+end
+
+-- Destroys the stack under the mouse the way the right-click menu does: the game shows its own confirmation, with
+-- what you get back, and destroys it with the refund when you confirm. Unbound until you pick a key on the F8 screen.
+function actions.destroy()
+    local item, _, location, slot = hovered_item()
+    if not item then return end
+    local ok, err = pcall(function () slot:OnContextMenuDestroyItemClicked(FName("Destroy"), 0) end)
+    log("destroy: " .. item .. " at " .. tostring(location) .. ", " .. tostring(ok) .. " " .. tostring(err))
+end
+
+-- Diagnostic for a mount at zero stamina, which ignores the sprint key so a sprint cannot be switched off. Logs the
+-- mount's own sprint input events (which one is the press is not known yet) and its state when they fire.
+-- The hook runs for the key press and then for the key release, and for each of them once per hooked function, a few
+-- milliseconds apart. So count events: the first of a close pair starts a new event, and events alternate.
+-- shortcut: a missed event throws the count off until 10 seconds pass without a sprint key event.
+local EXHAUSTED = 0.25 -- of the mount's stamina, below this it counts as out of stamina
+local last_event, last_was_press, press_next = 0, false, true
+-- bWantsToSprint after the previous event, and as it was when the current event began
+local wants_after, wants_before = false, false
+
+local function is_press()
+    local now = os.clock()
+    if now - last_event > 10 then press_next = true end
+    if now - last_event > 0.02 then
+        last_was_press = press_next
+        press_next = not press_next
+        wants_before = wants_after
+    end
+    last_event = now
+    return last_was_press
+end
+
+local MOUNT_CLASS = "/Game/BP/Mounts/BP_Mount_Base.BP_Mount_Base_C"
+local sprint_hooked = false
+
+local function hook_sprint()
+    if sprint_hooked then return end
+    sprint_hooked = true
+    for _, number in ipairs({ "2", "3" }) do
+        local event = "InpActEvt_Sprint_K2Node_InputActionEvent_" .. number
+        local ok, err = pcall(RegisterHook, MOUNT_CLASS .. ":" .. event, function (self)
+            local mount = self:get()
+            local state = {}
+            pcall(function () mount:GetDesiredMovementState(state) end)
+            log(
+                "sprint input " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting) .. ", movement state "
+                    .. tostring(state.MovementState) .. ", SprintingMovementState "
+                    .. tostring(mount.SprintingMovementState) .. ", MovementBehaviourState "
+                    .. tostring(mount.MovementBehaviourState) .. ", speed "
+                    .. tostring(mount.CharacterMovement and mount.CharacterMovement.MaxWalkSpeed) .. ", bWantsToSprint "
+                    .. tostring(mount.CharacterMovement and mount.CharacterMovement.bWantsToSprint)
+            )
+            -- Exhausted: the game refuses the key but keeps wanting to sprint, so the mount sprints again at every bit of
+            -- stamina it regains. A sprint key press that leaves it on, without sprinting, is a request to stop.
+            local movement = mount.CharacterMovement
+            local press = is_press()
+            local wants = valid(movement) and movement.bWantsToSprint == true
+            local stamina, maximum = nil, nil
+            pcall(function () stamina, maximum = mount.ActorState:GetStamina(), mount.ActorState:GetMaxStamina() end)
+            log("  that was the key " .. (press and "press" or "release")
+                    .. ", wanted sprint before it: " .. tostring(wants_before)
+                    .. ", stamina " .. tostring(stamina)
+                    .. "/" .. tostring(maximum))
+            -- out of stamina: unknown stamina counts as not out, so the game is left alone
+            local exhausted = stamina ~= nil and (maximum or 0) > 0 and stamina / maximum < EXHAUSTED
+            -- The game's own input code has already set the flag when this runs, so a flag that is on proves nothing.
+            -- On a press that turned it on, it was off before. Exhausted, the game refuses and leaves it on as it was.
+            -- At any other time the hook only logs.
+            local cancel = config.mount_sprint_cancel ~= false and press and wants and wants_before and exhausted
+            if cancel and mount.bIsSprinting ~= true then
+                movement.bWantsToSprint = false
+                wants = false
+                log("  exhausted sprint cancelled, bWantsToSprint now " .. tostring(movement.bWantsToSprint))
+            end
+            wants_after = wants
+            ExecuteWithDelay(250, function ()
+                in_game(function ()
+                    log("  250 ms after " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting))
+                end)
+            end)
+        end)
+        log("hook " .. number .. ": " .. tostring(ok) .. " " .. tostring(err))
+        if not ok then sprint_hooked = false end
+    end
+end
+
+-- the mount blueprint is not loaded when the mod starts, so hook it when the first mount appears
+hook_sprint()
+if not sprint_hooked then
+    NotifyOnNewObject(MOUNT_CLASS, function () ExecuteWithDelay(500, function () in_game(hook_sprint) end) end)
 end
 
 -- Clicks Take All on the fishing trap, where the game's own key does nothing. Other containers and benches already
@@ -522,7 +750,9 @@ function actions.carry()
     if not valid(player) or not valid(player.Pawn) then return end
     local pawn = player.Pawn
     if not carrying(pawn) then return log("carry: nothing carried") end
-    if not container_screen() and player.bShowMouseCursor == true then return log("carry: another screen is open") end
+    if not container_screen() and player.bShowMouseCursor == true then
+        return log("carry: another screen is open")
+    end
     -- the game leaves the item in your hands when an inventory refuses it, so try the next one
     local function shift(targets, index)
         targets = targets or empty_slots(pawn)
@@ -537,19 +767,19 @@ function actions.carry()
         if not target then return log(index == 1 and "carry: the container has no empty slot" or "carry: refused") end
         log("carry: into slot " .. target.first .. " of " .. target.inventory:GetFullName())
         player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
-        ExecuteWithDelay(400, function() in_game(function() shift(targets, index + 1) end) end)
+        ExecuteWithDelay(400, function () in_game(function () shift(targets, index + 1) end) end)
     end
-    select_carry_slot(player, pawn, function()
+    select_carry_slot(player, pawn, function ()
         if container_screen() then return shift() end
         if player.bShowMouseCursor == true then return log("carry: another screen is open") end
         pawn:OnInteract(looking_at_mount(pawn) and HOLD or TAP)
-        when_open("carry", function() shift() end, 40)
+        when_open("carry", function () shift() end, 40)
     end)
 end
 
 -- Calls each(owner class name, class) for an object's class and every class it inherits from.
 local function classes(object, each)
-    pcall(function()
+    pcall(function ()
         local class = object:GetClass()
         while valid(class) do
             each(class:GetFName():ToString(), class)
@@ -565,13 +795,13 @@ local function log_widgets()
     local open = child(interface(), "CurrentDynamicWidget")
     if open then
         log("open screen: " .. open:GetFullName())
-        pcall(function()
-            open:GetClass():ForEachFunction(function(found) log("  function " .. found:GetFName():ToString()) end)
+        pcall(function ()
+            open:GetClass():ForEachFunction(function (found) log("  function " .. found:GetFName():ToString()) end)
         end)
     end
     for _, class in ipairs({ "Button", "TextBlock" }) do
         for _, widget in ipairs(FindAllOf(class) or {}) do
-            pcall(function()
+            pcall(function ()
                 if not widget:IsVisible() then return end
                 local label = class == "TextBlock" and " = " .. widget:GetText():ToString() or ""
                 log(class .. ": " .. widget:GetFullName() .. label)
@@ -580,15 +810,49 @@ local function log_widgets()
     end
 end
 
+-- Logs the functions and properties of an object, and of what it inherits from, whose names contain a word.
+local function log_members(object, label, words)
+    classes(object, function (owner, class)
+        for _, kind in ipairs({ "Function", "Property" }) do
+            pcall(function ()
+                class["ForEach" .. kind](class, function (found)
+                    local name = found:GetFName():ToString()
+                    for _, word in ipairs(words) do
+                        if name:lower():find(word, 1, true) then
+                            return log(label .. " " .. owner .. " " .. kind:lower() .. " " .. name)
+                        end
+                    end
+                end)
+            end)
+        end
+    end)
+end
+
+local dumped = false
+
 function actions.debug_key()
+    -- once per game start: every class, function and property name, to find the game's own functions offline
+    if not dumped and type(DumpAllObjects) == "function" then
+        dumped = true
+        log("object dump: " .. tostring(pcall(DumpAllObjects)) .. ", written to UE4SS_ObjectDump.txt")
+    end
     local player = UEHelpers.GetPlayerController()
-    if valid(player) and valid(player.Pawn) then log("looking at: " .. describe_look(player.Pawn)) end
+    if valid(player) and valid(player.Pawn) then
+        log("looking at: " .. describe_look(player.Pawn))
+        log("pawn: " .. player.Pawn:GetFullName())
+        local words = { "destroy", "sprint", "stamina", "mount", "ride" }
+        log_members(player.Pawn, "pawn", words)
+        log_members(player, "controller", words)
+        local out = {}
+        local ok, err = pcall(function () player.Pawn:GetDesiredMovementState(out) end)
+        log("movement state: " .. tostring(ok) .. " " .. tostring(err) .. " out=" .. tostring(out.MovementState))
+    end
     log_widgets()
     local screen, kind = crafting_screen()
     if not screen then return log_fonts() end
     log(kind .. " screen: " .. screen:GetFullName())
     log("  SearchBox: " .. (search_box(screen) and "found" or "missing"))
-    for _, name in ipairs({ "MaxButton", "CraftButton", "CraftButton2", "CraftingAmount" }) do
+    for _, name in ipairs({ "MinButton", "MaxButton", "CraftButton", "CraftButton2", "CraftingAmount" }) do
         log("  " .. name .. ": " .. (child(screen, name) and "found" or "missing"))
     end
 end
@@ -624,18 +888,28 @@ end
 local bound_in_game = game_bindings()
 
 local MODIFIERS = { { "CTRL", "CONTROL", "Ctrl" }, { "SHIFT", "SHIFT", "Shift" }, { "ALT", "ALT", "Alt" } }
-local ACTION_ORDER = { "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "take_all",
-                       "stack", "stack_sort", "menu_key", "debug_key" }
+local ACTION_ORDER = {
+    "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "take_all", "stack", "stack_sort",
+    "destroy", "menu_key", "debug_key"
+}
 
 local KEYS = {} -- every key a hotkey can use
-for code = string.byte("A"), string.byte("Z") do KEYS[#KEYS + 1] = string.char(code) end
-for number = 1, 12 do KEYS[#KEYS + 1] = "F" .. number end
-for _, key in ipairs({ "INSERT", "MOUSE3", "MOUSE4", "MOUSE5" }) do KEYS[#KEYS + 1] = key end
+for code = string.byte("A"), string.byte("Z") do
+    KEYS[#KEYS + 1] = string.char(code)
+end
+for number = 1, 12 do
+    KEYS[#KEYS + 1] = "F" .. number
+end
+for _, key in ipairs({ "INSERT", "MOUSE3", "MOUSE4", "MOUSE5" }) do
+    KEYS[#KEYS + 1] = key
+end
 -- where UE4SS calls a key something else
 local UE4SS_NAMES = { INSERT = "INS", MOUSE3 = "MIDDLE_MOUSE_BUTTON", MOUSE4 = "XBUTTON_ONE", MOUSE5 = "XBUTTON_TWO" }
 local DISPLAY = { INSERT = "Insert", MOUSE3 = "Mouse3", MOUSE4 = "Mouse4", MOUSE5 = "Mouse5" }
 local usable = {}
-for _, key in ipairs(KEYS) do usable[key] = true end
+for _, key in ipairs(KEYS) do
+    usable[key] = true
+end
 
 -- "Crafting", "Interact" and "HotbarBackpack" in a hotkey looks up the key set in the game keybindings.
 local game_key = { CRAFTING = "O", INTERACT = "F", HOTBARBACKPACK = "G" }
@@ -708,21 +982,34 @@ local function apply()
     end
 end
 
-local folder = debug.getinfo(1, "S").source:match("^@(.*[\\/])")
 local screen = make_screen({
-    config = config, names = names, bound_in_game = bound_in_game, game_key = game_key, dir = folder,
-    parse = parse, combo = combo_text, apply = apply, log = log, valid = valid,
-    player = function() return UEHelpers.GetPlayerController() end,
+    config = config,
+    names = names,
+    bound_in_game = bound_in_game,
+    game_key = game_key,
+    dir = settings_dir,
+    parse = parse,
+    combo = combo_text,
+    apply = apply,
+    log = log,
+    valid = valid,
+    player = function () return UEHelpers.GetPlayerController() end
 })
+
+-- A reload leaves the old copy's screen on the display, with the game's input blocked. Saving a hotkey reloads too, so
+-- the screen comes back as a new one.
+ExecuteWithDelay(500, function () in_game(function () if screen.remove_stale() then screen.show() end end) end)
 
 -- While the screen is open every key goes to it. Otherwise a bound hotkey runs its action.
 local function on_key(key, held)
     local id = identify(held, key)
-    if not bound[id] and not screen.flagged() then return end
-    in_game(function()
+    local heavy = id == "CTRL+MOUSE" and config.heavy_ctrl_click ~= false -- fixed key: see actions.heavy_to_player
+    if not bound[id] and not heavy and not screen.flagged() then return end
+    in_game(function ()
         if screen.is_open() then
             return screen.press(key, held)
         end
+        if heavy then return actions.heavy_to_player() end
         local name = bound[id]
         if name == "menu_key" then return screen.show() end
         if name then
@@ -731,32 +1018,38 @@ local function on_key(key, held)
     end)
 end
 
+-- the hotbar slot of the bag a number key opened last, and only while that screen is open
+local opened_bag = nil
+
+-- The hotbar and the name of the bag in hotbar slot `index` (0 to 9), else nil.
+local function bag_in_slot(pawn, index)
+    local hotbar = child(pawn, "QuickbarInventory")
+    if not hotbar then return nil end
+    local wanted = hotbar:GetFullName()
+    for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
+        local inventory = valid(slot) and (child(slot, "Inventory") or child(slot, "CachedInventory"))
+        if inventory and slot.CurrentLocation == index and inventory:GetFullName() == wanted then
+            local item = row_name(slot.Item) or row_name(slot.CachedItem)
+            if item and uses[item:lower()] == "Open_Inventory" then return hotbar, item end
+        end
+    end
+    return nil
+end
+
 -- Opens the bag in hotbar slot `index` (0 to 9) once the game has selected it. Other items are left alone.
+-- If the game never selects it (the slot was already selected, and the key deselected it), the bag opens anyway.
 local function open_bag(index, tries)
-    ExecuteWithDelay(100, function()
-        in_game(function()
+    ExecuteWithDelay(100, function ()
+        in_game(function ()
             local player = UEHelpers.GetPlayerController()
             -- not from a menu or the chat, where a number is just typing
             if not valid(player) or player.bShowMouseCursor == true or not valid(player.Pawn) then return end
-            local pawn = player.Pawn
-            if pawn.FocusedQuickbarSlot ~= index then
-                if tries > 1 then return open_bag(index, tries - 1) end
-                return
-            end
-            local hotbar = child(pawn, "QuickbarInventory")
-            if not hotbar then return log("open bag: no hotbar found") end
-            local wanted = hotbar:GetFullName()
-            for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
-                local inventory = valid(slot) and (child(slot, "Inventory") or child(slot, "CachedInventory"))
-                if inventory and slot.CurrentLocation == index and inventory:GetFullName() == wanted then
-                    local item = row_name(slot.Item) or row_name(slot.CachedItem)
-                    if item and uses[item:lower()] == "Open_Inventory" then
-                        log("open bag: " .. item .. " in slot " .. index)
-                        player:OnServer_UseItem(hotbar, index, { Value = FName("Open_Inventory") }, pawn)
-                        return
-                    end
-                end
-            end
+            if player.Pawn.FocusedQuickbarSlot ~= index and tries > 1 then return open_bag(index, tries - 1) end
+            local hotbar, item = bag_in_slot(player.Pawn, index)
+            if not hotbar then return end
+            log("open bag: " .. item .. " in slot " .. index)
+            opened_bag = index
+            player:OnServer_UseItem(hotbar, index, { Value = FName("Open_Inventory") }, player.Pawn)
         end)
     end)
 end
@@ -765,8 +1058,25 @@ end
 local NUMBER_KEYS = { "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "ZERO" }
 for number, name in ipairs(NUMBER_KEYS) do
     if Key[name] then
-        RegisterKeyBind(Key[name], function()
-            if config.number_opens_bags == true and not screen.flagged() then open_bag(number - 1, 8) end
+        RegisterKeyBind(Key[name], function ()
+            if config.number_opens_bags ~= true or screen.flagged() then return end
+            in_game(function ()
+                local open = container_screen()
+                local player = UEHelpers.GetPlayerController()
+                local index = number - 1
+                if not open then opened_bag = nil end
+                if open and valid(player) and bag_in_slot(player.Pawn, index) then
+                    close_container(open)
+                    if opened_bag == index then
+                        opened_bag = nil
+                        return
+                    end
+                    -- another bag: close this one, then open the one pressed
+                    local wait = remote_session() and 200 or 100
+                    return ExecuteWithDelay(wait, function () in_game(function () open_bag(index, 8) end) end)
+                end
+                open_bag(index, 8)
+            end)
         end)
     end
 end
@@ -781,7 +1091,7 @@ local function register(code, key)
                 modifiers[#modifiers + 1] = ModifierKey[modifier[2]]
             end
         end
-        local run = function() on_key(key, held) end
+        local run = function () on_key(key, held) end
         if #modifiers > 0 then
             RegisterKeyBind(code, modifiers, run)
         else
