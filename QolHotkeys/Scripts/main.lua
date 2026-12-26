@@ -398,7 +398,12 @@ function actions.deploy_or_consume()
     end
     local player = UEHelpers.GetPlayerController()
     -- the game's own menu refuses to deploy while something is carried
-    if use == "Place" and carrying(player.Pawn) then return log("deploy: not while carrying something") end
+    -- only a carcass blocks it: a mammoth tusk or sandhorn horn in the carry slot does not
+    if use == "Place" and carrying(player.Pawn) then
+        local seen, held = pcall(function () return row_name(player.Pawn.QuickbarInventory:GetItem(CARRY_SLOT)) end)
+        log("deploy: carry slot holds " .. tostring(seen and held or "unreadable"))
+        if seen and held and held:lower():find("carcass", 1, true) then return log("deploy: not while carrying a carcass") end
+    end
     local user = owner_character(inventory, player.Pawn)
     log(
         "deploy: " .. use .. " " .. item .. " from slot " .. location .. ", as " .. user:GetFullName() .. " (pawn "
