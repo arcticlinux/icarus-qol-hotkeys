@@ -148,6 +148,16 @@ local function already_searching(name, clear)
     return true
 end
 
+-- True while any text box (search, quantity, chat) has the keyboard, so a typed letter or number is just typing.
+local function typing_in_box()
+    for _, class in ipairs({ "EditableTextBox", "EditableText", "MultiLineEditableTextBox" }) do
+        for _, box in ipairs(FindAllOf(class) or {}) do
+            if valid(box) and box:HasKeyboardFocus() then return true end
+        end
+    end
+    return false
+end
+
 local actions = {}
 
 -- The game also reads Shift+T as T, and can close the open screen some time after the press. Check several times,
@@ -1012,6 +1022,8 @@ local function on_key(key, held)
         if heavy then return actions.heavy_to_player() end
         local name = bound[id]
         if name == "menu_key" then return screen.show() end
+        -- only plain keys are typing; the search hotkeys handle a focused box themselves
+        if name and next(held) == nil and not name:find("^search_") and typing_in_box() then return end
         if name then
             actions[name]()
         end
@@ -1061,6 +1073,7 @@ for number, name in ipairs(NUMBER_KEYS) do
         RegisterKeyBind(Key[name], function ()
             if config.number_opens_bags ~= true or screen.flagged() then return end
             in_game(function ()
+                if typing_in_box() then return end
                 local open = container_screen()
                 local player = UEHelpers.GetPlayerController()
                 local index = number - 1
