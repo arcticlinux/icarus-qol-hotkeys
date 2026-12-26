@@ -305,6 +305,9 @@ local function hovered_item()
     return nil
 end
 
+-- Items whose Transfer Resource (Pour) menu entry Shift-D runs
+local POUR_ITEMS = { powerbank = true, meta_powerbank = true }
+
 -- Values for if an item is deployable or consumeable. Remedies and tonics use Consume_From_Menu instead of Consume.
 local USABLE = { Place = true, Consume = true, Consume_From_Menu = true }
 -- the hotbar slot a carried item sits in: a carcass, scanner, radar and the like
@@ -390,8 +393,13 @@ end
 -- Attempts to deploy or consume item under the cursor
 function actions.deploy_or_consume()
     if already_searching("deploy") or in_amount_box("deploy") then return end
-    local item, inventory, location = hovered_item()
+    local item, inventory, location, slot = hovered_item()
     if not item then return log("deploy: no item under the mouse") end
+    -- Transfer Resource is the item menu's Pour entry, a separate action from the item's use
+    if POUR_ITEMS[item:lower()] then
+        local ok, err = pcall(function () slot:OnContextMenuPourClicked(FName("None"), 0) end)
+        return log("deploy: transfer resource from " .. item .. " at " .. location .. (ok and "" or ": " .. tostring(err)))
+    end
     local use = uses[item:lower()]
     if not USABLE[use] then
         return log("deploy: nothing to do for " .. item .. " (" .. tostring(use) .. ")")
