@@ -621,6 +621,22 @@ local function empty_slots(pawn)
     return targets
 end
 
+-- Heavy things that sit in ordinary slots, so no slot shows the bulky visual: Ctrl-click takes them to your carry slot.
+local HEAVY_ITEMS = { portable_tank_biofuel = true, portable_tank_water = true, oil_barrel = true }
+
+-- Moves what you carry into the open container's first empty slot, then tries its other inventories if one refuses.
+local function store_carried(player, pawn, targets, index)
+    if not (valid(player) and valid(pawn)) then return end -- this runs again 400 ms later
+    targets, index = targets or empty_slots(pawn), index or 1
+    if not carrying(pawn) then return end
+    local target = targets[index]
+    if not target then return log(index == 1 and "heavy: the container has no empty slot" or "heavy: refused") end
+    if not (valid(target.inventory) and valid(pawn.QuickbarInventory)) then return end
+    log("heavy: carried item into slot " .. target.first .. " of " .. target.inventory:GetFullName())
+    player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
+    ExecuteWithDelay(400, function () in_game(function () store_carried(player, pawn, targets, index + 1) end) end)
+end
+
 -- Ctrl-click on a mount's heavy slot: moves that item to your own heavy slot. A heavy slot is one that shows the bulky
 -- visual, or else the smallest of the open container's inventories, so a click elsewhere is left to the game.
 function actions.heavy_to_player()
@@ -628,6 +644,12 @@ function actions.heavy_to_player()
     if not valid(player) or not valid(player.Pawn) or not container_screen() then return end
     local item, inventory, location, hovered = hovered_item()
     if not item then return end
+    local hotbar = player.Pawn.QuickbarInventory
+    if valid(hotbar) and valid(inventory) and inventory:GetFullName() == hotbar:GetFullName() then
+        -- your own carry slot: put what you carry into the open container or mount
+        if location == CARRY_SLOT and carrying(player.Pawn) then store_carried(player, player.Pawn) end
+        return
+    end
     local own = player.Pawn:GetFName():ToString()
     local sizes, wanted, saddle = {}, inventory:GetFName():ToString(), {}
     for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
@@ -661,7 +683,7 @@ function actions.heavy_to_player()
             .. ", Visual_BulkySlot " .. tostring(hovered.Visual_BulkySlot) .. ", Visual_LightSlot "
             .. tostring(hovered.Visual_LightSlot)
     )
-    if not bulky_shown then
+    if not (bulky_shown or HEAVY_ITEMS[item:lower()]) then
         if saddle[wanted] then return end
         if count < 2 or sizes[wanted] ~= smallest then return end
     end

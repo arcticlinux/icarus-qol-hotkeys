@@ -94,10 +94,11 @@ local ROWS = {
     },
     {
         id = "heavy_ctrl_click",
-        label = "Ctrl-Click move from mount heavy slot",
+        label = "Ctrl-Click heavy items",
         toggle = true,
         alone = true,
-        about = "Ctrl-click on a mount's heavy slot moves that item to your heavy slot."
+        about = "Ctrl-click moves heavy items (a mount's heavy slot, fuel and water tanks, oil barrels) to your heavy slot,"
+            .. " and from your heavy slot into the open mount or container."
     },
     {
         id = "mount_sprint_cancel",
