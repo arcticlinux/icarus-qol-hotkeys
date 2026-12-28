@@ -314,6 +314,7 @@ local USABLE = { Place = true, Consume = true, Consume_From_Menu = true }
 local CARRY_SLOT = 10
 
 local function carrying(pawn)
+    if not valid(pawn) then return false end -- a property read on a destroyed pawn crashes the game
     local asked, has = pcall(function () return pawn.QuickbarInventory:HasValidItemInSlot(CARRY_SLOT) end)
     return asked and has == true
 end
@@ -566,7 +567,12 @@ end
 -- Selects the carry slot, closing and later reopening a container if the game will not select it with one open.
 local function select_carry_slot(player, pawn, proceed)
     local function later(milliseconds, action)
-        ExecuteWithDelay(milliseconds, function () in_game(action) end)
+        ExecuteWithDelay(milliseconds, function ()
+            in_game(function ()
+                -- the pawn can be gone by now (mounted, died, left the session), and reading one crashes the game
+                if valid(player) and valid(pawn) then action() end
+            end)
+        end)
     end
     local function select()
         pcall(function () pawn:OnServer_FocusItem(pawn.QuickbarInventory, CARRY_SLOT) end)
@@ -848,6 +854,8 @@ function actions.carry()
     end
     -- the game leaves the item in your hands when an inventory refuses it, so try the next one
     local function shift(targets, index)
+        -- this runs again 400 ms later: the player, pawn or container may be gone by then
+        if not (valid(player) and valid(pawn)) then return end
         targets = targets or empty_slots(pawn)
         index = index or 1
         if not carrying(pawn) then
@@ -858,11 +866,13 @@ function actions.carry()
         end
         local target = targets[index]
         if not target then return log(index == 1 and "carry: the container has no empty slot" or "carry: refused") end
+        if not valid(target.inventory) or not valid(pawn.QuickbarInventory) then return log("carry: container gone") end
         log("carry: into slot " .. target.first .. " of " .. target.inventory:GetFullName())
         player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
         ExecuteWithDelay(400, function () in_game(function () shift(targets, index + 1) end) end)
     end
     select_carry_slot(player, pawn, function ()
+        if not (valid(player) and valid(pawn)) then return end
         if container_screen() then return shift() end
         if player.bShowMouseCursor == true then return log("carry: another screen is open") end
         pawn:OnInteract(looking_at_mount(pawn) and HOLD or TAP)
