@@ -350,19 +350,20 @@ end
 
 -- Records what the game did with a deploy or consume.
 local function log_outcome(item, location)
+    if config.QolHotkey_debug ~= true then return end -- it reads every inventory widget, some of them stale
     ExecuteWithDelay(500, function ()
         in_game(function ()
             local player = UEHelpers.GetPlayerController()
-            if not valid(player) then return end
+            if not (valid(player) and valid(player.Pawn)) then return end
             local ok, focused = pcall(function () return player.Pawn.FocusedQuickbarSlot end)
             local held, left = "nothing", "nothing"
             for _, slot in ipairs(FindAllOf("UMG_InventoryItem_C") or {}) do
-                pcall(function ()
+                if valid(slot) then pcall(function ()
                     local name = row_name(slot.Item)
                     if not name then return end
                     if name == item and slot.CurrentLocation == location then left = name end
                     if ok and slot.CurrentLocation == focused and slot:IsVisible() then held = name end
-                end)
+                end) end
             end
             log("deploy: afterwards selected slot " .. tostring(ok and focused)
                     .. " shows " .. held
