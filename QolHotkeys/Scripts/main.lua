@@ -406,6 +406,7 @@ function actions.deploy_or_consume()
         return log("deploy: nothing to do for " .. item .. " (" .. tostring(use) .. ")")
     end
     local player = UEHelpers.GetPlayerController()
+    if not (valid(player) and valid(player.Pawn)) then return end
     -- the game's own menu refuses to deploy while something is carried
     -- only a carcass blocks it: a mammoth tusk or sandhorn horn in the carry slot does not
     if use == "Place" and carrying(player.Pawn) then
