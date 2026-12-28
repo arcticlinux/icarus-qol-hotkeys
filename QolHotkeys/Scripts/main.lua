@@ -780,21 +780,25 @@ local function hook_sprint()
         local event = "InpActEvt_Sprint_K2Node_InputActionEvent_" .. number
         local ok, err = pcall(RegisterHook, MOUNT_CLASS .. ":" .. event, function (self)
             local mount = self:get()
-            local state = {}
-            pcall(function () mount:GetDesiredMovementState(state) end)
-            log(
-                "sprint input " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting) .. ", movement state "
-                    .. tostring(state.MovementState) .. ", SprintingMovementState "
-                    .. tostring(mount.SprintingMovementState) .. ", MovementBehaviourState "
-                    .. tostring(mount.MovementBehaviourState) .. ", speed "
-                    .. tostring(mount.CharacterMovement and mount.CharacterMovement.MaxWalkSpeed) .. ", bWantsToSprint "
-                    .. tostring(mount.CharacterMovement and mount.CharacterMovement.bWantsToSprint)
-            )
+            -- a mount being dismounted or destroyed has null parts, and a property read on one crashes the game
+            if not valid(mount) then return end
+            local movement = mount.CharacterMovement
+            if not valid(movement) then return end
+            if config.QolHotkey_debug == true then -- the text below reads many properties: only build it when logged
+                local state = {}
+                pcall(function () mount:GetDesiredMovementState(state) end)
+                log(
+                    "sprint input " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting) .. ", movement state "
+                        .. tostring(state.MovementState) .. ", SprintingMovementState "
+                        .. tostring(mount.SprintingMovementState) .. ", MovementBehaviourState "
+                        .. tostring(mount.MovementBehaviourState) .. ", speed " .. tostring(movement.MaxWalkSpeed)
+                        .. ", bWantsToSprint " .. tostring(movement.bWantsToSprint)
+                )
+            end
             -- Exhausted: the game refuses the key but keeps wanting to sprint, so the mount sprints again at every bit of
             -- stamina it regains. A sprint key press that leaves it on, without sprinting, is a request to stop.
-            local movement = mount.CharacterMovement
             local press = is_press()
-            local wants = valid(movement) and movement.bWantsToSprint == true
+            local wants = movement.bWantsToSprint == true
             local stamina, maximum = nil, nil
             pcall(function () stamina, maximum = mount.ActorState:GetStamina(), mount.ActorState:GetMaxStamina() end)
             log("  that was the key " .. (press and "press" or "release")
