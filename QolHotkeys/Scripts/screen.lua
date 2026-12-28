@@ -80,6 +80,11 @@ local ROWS = {
         about = "Destroys the stack under the mouse with confirmation dialog."
     },
     {
+        id = "quick_save",
+        label = "Quick save",
+        about = "Saves the prospect now, without waiting for the game's own timer. Only in a session you host."
+    },
+    {
         id = "number_opens_bags",
         label = "Number keys open bags",
         toggle = true,
@@ -121,6 +126,7 @@ local DEFAULTS = {
     stack = "V",
     stack_sort = "Shift-V",
     destroy = "",
+    quick_save = "F5",
     close_after_stack = false,
     close_after_sort = false,
     sort_inventory_after_stack = false,
@@ -172,6 +178,7 @@ return function (api)
             "stack",
             "stack_sort",
             "destroy",
+            "quick_save",
             "menu_key",
             "debug_key"
         }) do
@@ -813,6 +820,7 @@ return function (api)
             "stack",
             "stack_sort",
             "destroy",
+            "quick_save",
             "debug_key"
         }) do
             local off = name == "debug_key" and config.QolHotkey_debug ~= true

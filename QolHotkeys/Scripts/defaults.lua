@@ -14,6 +14,7 @@ return {
     stack                      = "V", -- opens the container or bench you look at: Add To Stacks
     stack_sort                 = "Shift-V", -- the same, then sort the container
     destroy                    = "", -- with the mouse over an item: the game's own Destroy, with its confirmation and refund
+    quick_save                 = "F5", -- saves the prospect now (your own session only)
     sort_inventory_after_stack = false, -- true also sorts your inventory
     sort_inventory_after_sort  = false,
     close_after_stack          = false, -- true closes the screen afterwards

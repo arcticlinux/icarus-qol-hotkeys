@@ -748,6 +748,17 @@ function actions.destroy()
     if ok and back_x then follow_popup(player, back_x, back_y, 0, {}) end
 end
 
+-- Saves the prospect now with the game's own immediate save, the way its timer does. Only the host has the game mode.
+function actions.quick_save()
+    local mode = nil
+    for _, found in ipairs(FindAllOf("IcarusGameModeSurvival") or {}) do
+        if valid(found) and not found:GetFullName():find("Default__", 1, true) then mode = found end
+    end
+    if not mode then return log("quick save: no game mode here, only the host can save") end
+    local ok, err = pcall(function () mode:ForceImmediateProspectSave() end)
+    log("quick save: " .. tostring(ok) .. " " .. tostring(err))
+end
+
 -- Diagnostic for a mount at zero stamina, which ignores the sprint key so a sprint cannot be switched off. Logs the
 -- mount's own sprint input events (which one is the press is not known yet) and its state when they fire.
 -- The hook runs for the key press and then for the key release, and for each of them once per hooked function, a few
@@ -997,7 +1008,7 @@ local bound_in_game = game_bindings()
 local MODIFIERS = { { "CTRL", "CONTROL", "Ctrl" }, { "SHIFT", "SHIFT", "Shift" }, { "ALT", "ALT", "Alt" } }
 local ACTION_ORDER = {
     "search_character", "search_bench", "max_craft", "craft", "deploy", "carry", "take_all", "stack", "stack_sort",
-    "destroy", "menu_key", "debug_key"
+    "destroy", "quick_save", "menu_key", "debug_key"
 }
 
 local KEYS = {} -- every key a hotkey can use
