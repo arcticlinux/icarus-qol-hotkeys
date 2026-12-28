@@ -111,7 +111,7 @@ local ROWS = {
         id = "step_delay",
         label = "Add to stacks delay",
         slider = true,
-        about = "Seconds to wait between the steps of Add to stacks, doubled in someone else's game."
+        about = "Milliseconds to wait between the steps of Add to stacks, doubled in someone else's game."
             .. " Raise it if a step gets missed."
     }
 }
@@ -648,7 +648,7 @@ return function (api)
             )
             rect(x + 2, y + 13, 40, 16, notch <= notches and GREEN or DIM)
         end
-        text(string.format("%.2f S", notches / 20), 1200, y + 11, 90, WHITE, 11, 2)
+        text(string.format("%d MS", notches * 50), 1200, y + 11, 90, WHITE, 11, 2)
     end
 
     function render()
@@ -661,10 +661,8 @@ return function (api)
         opener_note()
         text("KEYBINDINGS", 155, 135, 400, WHITE, 12)
         rect(155, 160, 1148, 1, WHITE)
-        text("CRAFTING AND ITEMS", 900, 215, 395, GREEN, 11, 2)
-        rect(157, 238, 1144, 1, GREEN)
         for number, item in ipairs(ROWS) do
-            local y = 250 + (number - 1) * 42 -- 18 rows have to end above the buttons at 1025
+            local y = 175 + (number - 1) * 42 -- the rows have to end above the buttons at 1025
             local fill = number % 2 == 1 and ROW or ALT
             local indent = item.toggle and not item.alone and 30 or 0
             rect(157 + indent, y, 572 - indent, 41, fill)
