@@ -220,7 +220,7 @@ local function clickable(button, label)
     end
     if not button:IsVisible() then off[#off + 1] = "hidden" end
     table.sort(off)
-    log(label .. " button " .. (#off == 0 and "clickable" or "greyed: " .. table.concat(off, ", ")))
+    if config.QolHotkey_debug == true then log(label .. " button " .. (#off == 0 and "clickable" or "greyed: " .. table.concat(off, ", "))) end
     return #off == 0
 end
 
@@ -416,10 +416,12 @@ function actions.deploy_or_consume()
         if seen and held and held:lower():find("carcass", 1, true) then return log("deploy: not while carrying a carcass") end
     end
     local user = owner_character(inventory, player.Pawn)
-    log(
-        "deploy: " .. use .. " " .. item .. " from slot " .. location .. ", as " .. user:GetFullName() .. " (pawn "
-            .. player.Pawn:GetFullName() .. ")"
-    )
+    if config.QolHotkey_debug == true then -- the names below cost calls: only for the log
+        log(
+            "deploy: " .. use .. " " .. item .. " from slot " .. location .. ", as " .. user:GetFullName() .. " (pawn "
+                .. player.Pawn:GetFullName() .. ")"
+        )
+    end
     -- send Consume for these
     local sent = use
     if use == "Consume_From_Menu" then sent = "Consume" end
@@ -634,7 +636,7 @@ local function store_carried(player, pawn, targets, index)
     local target = targets[index]
     if not target then return log(index == 1 and "heavy: the container has no empty slot" or "heavy: refused") end
     if not (valid(target.inventory) and valid(pawn.QuickbarInventory)) then return end
-    log("heavy: carried item into slot " .. target.first .. " of " .. target.inventory:GetFullName())
+    if config.QolHotkey_debug == true then log("heavy: carried item into slot " .. target.first .. " of " .. target.inventory:GetFullName()) end
     player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
     ExecuteWithDelay(400, function () in_game(function () store_carried(player, pawn, targets, index + 1) end) end)
 end
@@ -666,7 +668,7 @@ function actions.heavy_to_player()
                     chain[#chain + 1] = current:GetClass():GetFName():ToString()
                     if chain[#chain]:find("Saddle", 1, true) then saddle[name] = true end
                 end
-                log("heavy: " .. name .. " inside " .. table.concat(chain, " < "))
+                if config.QolHotkey_debug == true then log("heavy: " .. name .. " inside " .. table.concat(chain, " < ")) end
             end
             sizes[name] = (sizes[name] or 0) + 1
         end
@@ -680,11 +682,13 @@ function actions.heavy_to_player()
     -- a heavy slot shows the bulky visual; the size limit guards against that visual being on every slot
     local bulky = hovered.Visual_BulkySlot == true
     local bulky_shown = bulky and (sizes[wanted] or 99) <= 5
-    log(
-        "heavy: " .. item .. " in " .. wanted .. ", " .. tostring(sizes[wanted]) .. " slots, smallest " .. smallest
-            .. ", Visual_BulkySlot " .. tostring(hovered.Visual_BulkySlot) .. ", Visual_LightSlot "
-            .. tostring(hovered.Visual_LightSlot)
-    )
+    if config.QolHotkey_debug == true then
+        log(
+            "heavy: " .. item .. " in " .. wanted .. ", " .. tostring(sizes[wanted]) .. " slots, smallest " .. smallest
+                .. ", Visual_BulkySlot " .. tostring(hovered.Visual_BulkySlot) .. ", Visual_LightSlot "
+                .. tostring(hovered.Visual_LightSlot)
+        )
+    end
     if not (bulky_shown or HEAVY_ITEMS[item:lower()]) then
         if saddle[wanted] then return end
         if count < 2 or sizes[wanted] ~= smallest then return end
@@ -836,10 +840,12 @@ local function hook_sprint()
             local wants = movement.bWantsToSprint == true
             local stamina, maximum = nil, nil
             pcall(function () stamina, maximum = mount.ActorState:GetStamina(), mount.ActorState:GetMaxStamina() end)
-            log("  that was the key " .. (press and "press" or "release")
-                    .. ", wanted sprint before it: " .. tostring(wants_before)
-                    .. ", stamina " .. tostring(stamina)
-                    .. "/" .. tostring(maximum))
+            if config.QolHotkey_debug == true then
+                log("  that was the key " .. (press and "press" or "release")
+                        .. ", wanted sprint before it: " .. tostring(wants_before)
+                        .. ", stamina " .. tostring(stamina)
+                        .. "/" .. tostring(maximum))
+            end
             -- out of stamina: unknown stamina counts as not out, so the game is left alone
             local exhausted = stamina ~= nil and (maximum or 0) > 0 and stamina / maximum < EXHAUSTED
             -- The game's own input code has already set the flag when this runs, so a flag that is on proves nothing.
@@ -852,11 +858,13 @@ local function hook_sprint()
                 log("  exhausted sprint cancelled, bWantsToSprint now " .. tostring(movement.bWantsToSprint))
             end
             wants_after = wants
-            ExecuteWithDelay(250, function ()
-                in_game(function ()
-                    log("  250 ms after " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting))
+            if config.QolHotkey_debug == true then -- a timer for the log alone
+                ExecuteWithDelay(250, function ()
+                    in_game(function ()
+                        log("  250 ms after " .. number .. ": bIsSprinting " .. tostring(mount.bIsSprinting))
+                    end)
                 end)
-            end)
+            end
         end)
         log("hook " .. number .. ": " .. tostring(ok) .. " " .. tostring(err))
         if not ok then sprint_hooked = false end
@@ -906,7 +914,7 @@ function actions.carry()
         local target = targets[index]
         if not target then return log(index == 1 and "carry: the container has no empty slot" or "carry: refused") end
         if not valid(target.inventory) or not valid(pawn.QuickbarInventory) then return log("carry: container gone") end
-        log("carry: into slot " .. target.first .. " of " .. target.inventory:GetFullName())
+        if config.QolHotkey_debug == true then log("carry: into slot " .. target.first .. " of " .. target.inventory:GetFullName()) end
         player:OnServer_ShiftItem(pawn.QuickbarInventory, CARRY_SLOT, target.inventory, target.first, 0)
         ExecuteWithDelay(400, function () in_game(function () shift(targets, index + 1) end) end)
     end
