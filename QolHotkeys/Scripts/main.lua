@@ -663,13 +663,83 @@ function actions.heavy_to_player()
     player:OnServer_ShiftItem(inventory, location, player.Pawn.QuickbarInventory, CARRY_SLOT, 0)
 end
 
+-- The mouse in screen pixels, which is what SetMouseLocation takes. Nil when it cannot be read.
+local function mouse_pixels(player)
+    local ok, x, y = pcall(function()
+        local layout = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary")
+        local at, scale = layout:GetMousePositionOnViewport(player), layout:GetViewportScale(player)
+        return at.X * scale, at.Y * scale
+    end)
+    if ok and x then return x, y end
+    log("mouse position: " .. tostring(x))
+    return nil
+end
+
+-- The middle of the popup's first button (Destroy) in screen pixels. The game gives no position for a widget, so this
+-- works it out from the popup's layout: the popup is in the middle of the screen, its row of buttons is centred in it
+-- and ends 60 above its bottom edge. The popup's sizes are screen pixels, not scaled. Nil when it cannot be worked out.
+-- shortcut: the 60 is read off the game's layout, so fix it if the game changes the popup.
+local function button_pixels(player, popup, button)
+    local ok, x, y = pcall(function()
+        local view = StaticFindObject("/Script/UMG.Default__WidgetLayoutLibrary"):GetViewportSize(player)
+        local dialog = child(popup, "SizeBox_Main"):GetDesiredSize()
+        local row, size = button:GetParent():GetDesiredSize(), button:GetDesiredSize()
+        local left = view.X / 2 - row.X / 2 + button.Slot.Padding.Left + size.X / 2
+        local top = view.Y / 2 + dialog.Y / 2 - 60 - row.Y / 2
+        return left, top
+    end)
+    if ok then return x, y end
+    log("button position: " .. tostring(x))
+    return nil
+end
+
+-- The game's confirmation popup and its first button while it is showing, else nil.
+local function open_popup()
+    for _, popup in ipairs(FindAllOf("ConfirmationPopupBase") or {}) do
+        if valid(popup) and popup:IsVisible() then
+            local button = child(popup, "OptionAButton")
+            if button and button:IsVisible() then return popup, button end
+        end
+    end
+    return nil
+end
+
+-- Moves the mouse to the popup's button when it appears, and back to back_x, back_y when the popup closes.
+-- waited counts the polls so far, 100 ms apart.
+local function follow_popup(player, back_x, back_y, waited, state)
+    ExecuteWithDelay(100, function()
+        in_game(function()
+            local popup, button = open_popup()
+            if popup then
+                state.seen = true
+                local x, y = nil, nil
+                if not state.moved then x, y = button_pixels(player, popup, button) end
+                if not state.moved then state.moved = true end
+                if x then
+                    log("destroy: popup button at " .. x .. ", " .. y)
+                    player:SetMouseLocation(math.floor(x), math.floor(y))
+                end
+                return follow_popup(player, back_x, back_y, waited + 1, state)
+            end
+            if not state.seen and waited < 30 then return follow_popup(player, back_x, back_y, waited + 1, state) end
+            if not state.seen then return log("destroy: no confirmation appeared") end
+            player:SetMouseLocation(math.floor(back_x), math.floor(back_y))
+            log("destroy: mouse back to " .. back_x .. ", " .. back_y)
+        end)
+    end)
+end
+
 -- Destroys the stack under the mouse the way the right-click menu does: the game shows its own confirmation, with
--- what you get back, and destroys it with the refund when you confirm. Unbound until you pick a key on the F8 screen.
+-- what you get back, and destroys it with the refund when you confirm. The mouse goes to the confirmation's button and
+-- comes back to where it was when that closes. Unbound until you pick a key on the F8 screen.
 function actions.destroy()
     local item, _, location, slot = hovered_item()
     if not item then return end
+    local player = UEHelpers.GetPlayerController()
+    local back_x, back_y = mouse_pixels(player)
     local ok, err = pcall(function () slot:OnContextMenuDestroyItemClicked(FName("Destroy"), 0) end)
     log("destroy: " .. item .. " at " .. tostring(location) .. ", " .. tostring(ok) .. " " .. tostring(err))
+    if ok and back_x then follow_popup(player, back_x, back_y, 0, {}) end
 end
 
 -- Diagnostic for a mount at zero stamina, which ignores the sprint key so a sprint cannot be switched off. Logs the
